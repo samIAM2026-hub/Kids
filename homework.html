@@ -189,6 +189,11 @@
   .note h4{font-family:'Fraunces',serif;font-size:17px;margin:14px 0 4px}
   .note ul{padding-left:22px}
   .note li{font-size:16.5px;line-height:1.5;margin-top:4px}
+  /* READ FIRST (2026-11-30): Dad's standing note, blue so it isn't mistaken for a day's report */
+  .note.pin{background:#f1f6ff;border-color:#8fb0e6}
+  .note.pin .from{color:#2f5aa3}
+  .note p{font-size:17.5px;line-height:1.55;margin-top:8px}
+  .tab .n.new:not(:empty){background:var(--acc);color:#fff}
   .row .sub{font-size:13.5px;color:var(--mute);margin-top:2px}
   /* My day (2026-11-12, Sam: 「让他们一目了然」): today card · 7-day bars · three tiles · the days I worked.
      Same numbers as the 10-26 My week table it replaces (wkStats). */
@@ -211,10 +216,6 @@
   .tmini>div{flex:1;background:var(--cream);border-radius:12px;padding:9px 12px;min-width:0}
   .tmini b{font-family:'IBM Plex Mono',monospace;font-size:20px}
   .tmini span{display:block;font-size:14px;color:var(--mute);line-height:1.25}
-  .rnote{display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin-top:12px;background:var(--goldbg);
-         border:2px solid var(--goldline);border-radius:16px;padding:12px 16px;font-size:16.5px;color:var(--ink);cursor:pointer}
-  .rnote .m{font-size:15px;color:var(--ink2)}
-  .rnote .rgo{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:600;color:var(--rust);white-space:nowrap}
   .strip{display:flex;gap:10px;align-items:flex-end;height:150px;position:relative;margin-top:4px}
   .strip .goal{position:absolute;left:0;right:0;border-top:2px dashed var(--mute);opacity:.6;pointer-events:none}
   .slegend{margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--mute);text-align:center}
@@ -440,12 +441,10 @@
       </div>
       <div class="pbar" id="pbar" hidden></div>
       <nav class="tabs">
+        <button class="tab" data-v="first">READ FIRST <span class="n new" id="nfirst"></span></button>
         <button class="tab on" data-v="today">Today <span class="n" id="ntoday"></span></button>
         <button class="tab" data-v="library">Library <span class="n" id="nlib"></span></button>
-        <button class="tab" data-v="done">Done <span class="n" id="ndone"></span></button>
-        <button class="tab" data-v="report">My day <span class="n" id="nrep"></span></button>
-        <button class="tab" data-v="scores">My scores</button>
-        <button class="tab" data-v="mistakes">Mistakes <span class="n" id="nmiss"></span></button>
+        <button class="tab" data-v="progress">My progress</button>
       </nav>
     </div>
   </header>
@@ -609,7 +608,7 @@ async function load(){
     // My own picks for today. Can't read them → an empty pick list, nothing else breaks.
     db.doc(`kidPicks/${ME.uid}__${iso(today)}`).get().then(d=>(d.data()||{}).items||[]).catch(e=>{ console.warn('[picks]', e.code||e); return []; })
   ]);
-  BANK = bank; PICKS = picks;
+  BANK = bank; PICKS = picks; PROFILE = prof;
   MARKED = wr ? wr.docs.map(d=>Object.assign({ id:d.id }, d.data())).filter(w=>w.status==='reviewed' && !w.seenAt) : [];
   // A pet that can't be read this time keeps what we already knew.
   if(pet!==undefined || !PET) PET = pet;
@@ -817,13 +816,50 @@ const WHO = { dad:'Dad', mom:'Mom' };
 const dayLabel = d => new Date(d+'T00:00:00').toLocaleDateString('en-US',{ weekday:'long', month:'short', day:'numeric' });
 const mins = s => s>=3600 ? `${Math.floor(s/3600)} h ${Math.round(s%3600/60)} min` : `${Math.max(1,Math.round(s/60))} min`;
 const summaryOf = d => { const x = DAYS.find(y=>y.date===d); return x && x.summary; };
+// On top of Today: today's report, or a note not read yet → the READ FIRST tab.
 function reportCard(){
-  const s = summaryOf(iso(today));
-  if(!s) return '';
-  return `<button class="card marked" data-tab="report" data-jump="day-${iso(today)}"><span class="ic">📝</span>
-    <div class="body"><div class="t">${WHO[s.by]||'Dad'} wrote your report for today!</div>
-      <div class="meta">${esc(String(s.headline||'').slice(0,80))}${String(s.headline||'').length>80?'…':''}</div></div>
-    <span class="go">Read it →</span></button>`;
+  const s = summaryOf(iso(today)), r = firstNote();
+  if(!s && !(r && !PARENT && firstUnseen())) return '';
+  const h = s ? String(s.headline||'') : '';
+  return `<button class="card marked" data-tab="first"><span class="ic">📌</span>
+    <div class="body"><div class="t">${s ? `${WHO[s.by]||'Dad'} wrote your report for today!` : `${WHO[r.by]||'Dad'} left you a note!`}</div>
+      ${h ? `<div class="meta">${esc(h.slice(0,80))}${h.length>80?'…':''}</div>` : ''}</div>
+    <span class="go">Read first →</span></button>`;
+}
+/* ---------- READ FIRST (Sam 2026-11-30: 「加一个栏目叫 READ FIRST，是我给他作业的评语及作业指导和要求」) ----------
+   Dad's standing note: kids/{uid}.readFirst = { by, note, sections:[{ h, items[] }], updatedAt } — written by
+   homework-system/read-first.mjs (kids can read their own kids/ doc). Under it: writing Dad marked, the newest daily
+   report (daily-summary.mjs) in full, and the other reports of the last two weeks folded. */
+let PROFILE = {};
+const firstNote = () => { const r = PROFILE && PROFILE.readFirst; return r && (r.note || (r.sections||[]).length) ? r : null; };
+const reportDays = n => [...Array(n).keys()].map(i=>shiftIso(iso(today), -i)).filter(summaryOf);
+// What's on READ FIRST right now, as one string: a new note or a new report changes it ('' = nothing there).
+function firstStamp(){
+  const r = firstNote(), d = reportDays(7)[0];
+  return r || d ? [r ? r.updatedAt||1 : '', d||'', d ? String(summaryOf(d).headline||'').length : ''].join('|') : '';
+}
+// Seen = this device has shown that stamp on READ FIRST (a parent's look never counts).
+const seenKey = () => `kid.firstSeen.v1.${ME.uid}`;
+function firstUnseen(){ const s = firstStamp(); if(!s) return false; try { return localStorage.getItem(seenKey()) !== s; } catch(e){ return true; } }
+function firstSeen(){ if(PARENT) return; try { localStorage.setItem(seenKey(), firstStamp()); } catch(e){} }
+function viewFirst(){
+  const r = firstNote(), ds = reportDays(14);
+  let html = `<h2 class="sec">Read first</h2>`;
+  if(r){
+    const when = r.updatedAt ? ` · ${esc(new Date(r.updatedAt).toLocaleDateString('en-US', { month:'short', day:'numeric' }))}` : '';
+    html += `<div class="note pin"><div class="from">📌 From ${WHO[r.by]||'Dad'}${when}</div>
+      ${String(r.note||'').split(/\n\s*\n/).filter(p=>p.trim()).map(p=>`<p>${esc(p.trim())}</p>`).join('')}
+      ${(r.sections||[]).filter(s=>s && (s.items||[]).length).map(s=>`<h4>${esc(s.h||'')}</h4><ul>${s.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</div>`;
+  }
+  if(MARKED.length) html += `<h2 class="sec">Writing to read</h2>` + markedCards();
+  if(ds.length){
+    const s = summaryOf(ds[0]);
+    html += `<h2 class="sec">${WHO[s.by]||'Dad'}'s report</h2>` + noteHtml(s, ds[0]);
+    if(ds.length > 1) html += `<details class="rules"><summary>Earlier reports <span class="more">${ds.length-1} ›</span></summary>
+      ${ds.slice(1).map(d=>noteHtml(summaryOf(d), d)).join('')}</details>`;
+  }
+  if(!r && !ds.length && !MARKED.length) html += `<div class="empty"><span class="e">📌</span>Nothing here yet.<br>Notes and reports from Dad or Mom will show up here.</div>`;
+  return html;
 }
 function noteHtml(s, d){
   const list = (h, xs) => xs && xs.length ? `<h4>${h}</h4><ul>${xs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '';
@@ -870,7 +906,7 @@ async function loadOpened(){
       .map(x=>({ id:x.itemId, date:x.day, lab: WK_LAB(x.itemId), active:(x.earlierActive||0) + (x.done ? 0 : x.activeSecs) }))
       .filter(u=>u.active >= 1);
     // Today only needs a re-draw when today has time on a page not handed in yet (its minutes line changes)
-    if(V==='report' || (V==='today' && OPENED.some(u=>u.date===iso(today)))) render();
+    if(V==='progress' || (V==='today' && OPENED.some(u=>u.date===iso(today)))) render();
   } catch(e){ console.warn('[progress]', e.code||e); }
 }
 const pctOf = (a, b) => b ? Math.min(100, Math.round(100*a/b)) : null;
@@ -891,16 +927,6 @@ function todayCard(t){
     ${t.n || t.of ? `<div class="tmini"><div><b style="color:${pctCol(acc)}">${acc==null?'—':acc+'%'}</b><span>right first try today</span></div>
       <div><b${foc!=null && foc<80?' style="color:var(--rust)"':''}>${foc==null?'—':foc+'%'}</b><span>focus today</span></div>
       <div><b>${t.n}</b><span>${t.n===1?'page':'pages'} done today</span></div></div>` : ''}</div>`;
-}
-// The newest report from Dad / Mom in the last 7 days: one line that jumps to that day below.
-function reportLine(){
-  const T0 = iso(today), d = [0,1,2,3,4,5,6].map(i=>shiftIso(T0, -i)).find(summaryOf);
-  if(!d) return '';
-  const s = summaryOf(d), h = String(s.headline||'');
-  const day = d===T0 ? 'today' : d===shiftIso(T0, -1) ? 'yesterday' : new Date(d+'T12:00:00').toLocaleDateString('en-US', { weekday:'long' });
-  return `<button class="rnote" data-jump="day-${d}"><span style="font-size:24px">📝</span>
-    <span><b>${WHO[s.by]||'Dad'} wrote your report for ${day}</b>${h?`<span class="m" style="display:block">${esc(h.slice(0,90))}${h.length>90?'…':''}</span>`:''}</span>
-    <span class="rgo">Read it →</span></button>`;
 }
 // Seven bars, oldest on the left, today on the right; the dashed line is the goal. A day with work jumps to it below.
 function weekStrip(rows){
@@ -926,34 +952,36 @@ function weekTiles(rows, wk){
     <div class="tile"><div class="v" style="color:${pctCol(acc)}">${acc==null?'—':acc+'%'}</div><div class="k">right first try</div><div class="h">${hint(acc)}</div></div>
     <div class="tile"><div class="v"${foc!=null && foc<80?' style="color:var(--rust)"':''}>${foc==null?'—':foc+'%'}</div><div class="k">focus</div><div class="h">${hint(foc)}</div></div></div>`;
 }
-function viewReport(){
+/* ---------- My progress (Sam 2026-11-30: six tabs → READ FIRST · Today · Library · My progress) ----------
+   One page: My day + My week, the Mistakes notebook, the days I worked (with each page and score — what the old
+   Done tab listed), then My scores folded. */
+function viewProgress(){ return viewReport(viewMistakes()) + viewScores(); }
+function viewReport(mid = ''){
   const T0 = iso(today), from = shiftIso(T0, -14);
   const rows = [];
   for(let i=6; i>=0; i--){ const d = shiftIso(T0, -i), t = wkSum(wkStats(d, d)); rows.push({ d, t, m: Math.round(t.secs/60), did: t.secs >= 60 || t.n > 0 }); }
   const wk = wkSum(wkStats(rows[0].d, T0)), tod = rows[6];
-  let html = `<h2 class="sec">My day</h2>` + todayCard(tod.t) + reportLine()
+  let html = `<h2 class="sec">My day</h2>` + todayCard(tod.t)
     + `<h2 class="sec">My week</h2>` + weekStrip(rows) + weekTiles(rows, wk)
     + `<details class="rules"><summary><span class="more">How these numbers work ›</span></summary>
       <ul><li><b>Time</b> — minutes you were really working: the page in front, not sitting still. Pages you opened but didn't finish count too. The goal is ${DAY_MINS} a day.</li>
         <li><b>Right first try</b> — the first time you did each quiz that day: how many questions you got right. Doing it again later doesn't change it.</li>
         <li><b>Focus</b> — how much of the time the page was open you were really working. Leaving the page or sitting still brings it down.</li>
         <li>Green means the goal is reached: ${DAY_MINS} minutes in a day, or 80% or more.</li></ul></details>`
-    + `<h2 class="sec">Days you worked</h2>`;
-  // The last two weeks: any day with something handed in, a report, or (this week) a page opened for a minute or more
-  const dates = [...new Set([...ATT.filter(a=>!a.demo).map(a=>a.date), ...DAYS.filter(x=>x.summary).map(x=>x.date), ...rows.filter(r=>r.did).map(r=>r.d)])]
+    + mid + `<h2 class="sec">Days you worked</h2>`;
+  // Reports are on READ FIRST (2026-11-30), not here. The last two weeks: any day with something handed in, or (this week) a page opened for a minute or more
+  const dates = [...new Set([...ATT.filter(a=>!a.demo).map(a=>a.date), ...rows.filter(r=>r.did).map(r=>r.d)])]
     .filter(d=>d && d>=from && d<=T0).sort().reverse();
   if(!dates.length) return html + `<div class="empty"><span class="e">📅</span>Your days will show up here<br>after you finish some homework.</div>`;
   dates.forEach(d=>{
     const list = ATT.filter(a=>a.date===d && !a.demo).slice().reverse();         // oldest first
     const t = (rows.find(r=>r.d===d) || { t: wkSum(wkStats(d, d)) }).t, m = Math.round(t.secs/60), acc = pctOf(t.right, t.of);
-    const s = summaryOf(d);
     // Goal / short only for the 7 days in My week: older days are missing the time on pages never handed in
     // (loadOpened reads 7 days), so their minutes can run low and "short" would be unfair.
     const pill = d < rows[0].d ? '' : m >= DAY_MINS ? `<span class="pill ok">Goal ⭐</span>` : d===T0 ? `<span class="pill gold">${DAY_MINS-m} to go</span>` : `<span class="pill">${DAY_MINS-m} short</span>`;
     const open = d in WK_OPEN ? WK_OPEN[d] : d===T0;
     html += `<details class="wd" id="day-${d}" data-wday="${d}"${open?' open':''}><summary><span class="dd">${d===T0?'Today':esc(dayLabel(d).replace(/^(\w{3})\w*/, '$1'))}</span>
-      <span class="x">${[`${m} min`, t.n ? `${t.n} ${t.n===1?'page':'pages'}` : '', acc!=null ? acc+'%' : '', s ? '📝 report' : ''].filter(Boolean).join(' · ')}</span>${pill}</summary>`;
-    if(s) html += noteHtml(s, d);
+      <span class="x">${[`${m} min`, t.n ? `${t.n} ${t.n===1?'page':'pages'}` : '', acc!=null ? acc+'%' : ''].filter(Boolean).join(' · ')}</span>${pill}</summary>`;
     list.forEach(a=>{
       const col = a.pct==null || a.pct>=PASS ? 'var(--green)' : 'var(--red)';
       const tries = list.filter(b=>b.id===a.id);
@@ -963,11 +991,11 @@ function viewReport(){
           <div class="sub">${a.secs?mins(a.secs):''}${tries.length>1?` · try ${k+1}`:''}</div></div>
         <span class="sc" style="color:${col}">${a.pct==null?'✓':a.pct+'%'}</span></div>`;
     });
-    if(!list.length && !s) html += `<p class="wrest" style="text-align:left;margin:8px 4px 0">You opened a page this day but didn't hand anything in.</p>`;
+    if(!list.length) html += `<p class="wrest" style="text-align:left;margin:8px 4px 0">You opened a page this day but didn't hand anything in.</p>`;
     html += `</details>`;
   });
   const none = rows.slice(0, 6).filter(r=>!r.did).length;
-  html += `<p class="wrest">Tap a day to see each page and the report.${none ? ` · ${none} other ${none===1?'day':'days'} this week: nothing done` : ''}</p>`;
+  html += `<p class="wrest">Tap a day to see each page.${none ? ` · ${none} other ${none===1?'day':'days'} this week: nothing done` : ''}</p>`;
   return html;
 }
 
@@ -985,6 +1013,8 @@ function viewScores(){
     <div class="stat"><div class="v" style="color:${avg==null?'var(--mute)':avg>=PASS?'var(--green)':'var(--rust)'}">${avg==null?'—':avg+'%'}</div><div class="k">Average</div></div>
     <div class="stat"><div class="v" style="color:var(--green)">${scored.filter(a=>a.pct>=PASS).length}</div><div class="k">Passed</div></div>
   </div>`;
+  // The list is long: folded under the three numbers (it stays open while the page is open, like the subject folds).
+  html += `<details class="day" data-k="scores"${OPEN.has('scores')?' open':''}><summary>Every score <span class="gn">${mine.length}</span></summary>`;
   mine.forEach(a=>{
     const col = a.pct==null || a.pct>=PASS ? 'var(--green)' : 'var(--red)';
     html += `<div class="row" style="--sc:${subjCol(a.subj)}"><span class="d">${a.date.slice(5)}</span>
@@ -993,7 +1023,7 @@ function viewScores(){
       <span class="sc" style="color:${col}">${a.pct==null?'✓':a.pct+'%'}</span>
       ${a.href?`<a class="go again" href="${esc(pageUrl(a.href))}"${extAttr(a.href)}>Redo${isUrl(a.href)?' ↗':''}</a>`:''}</div>`;
   });
-  return html;
+  return html + `</details>`;
 }
 
 // One entry per page: the most recent attempt that still had wrong answers.
@@ -1217,33 +1247,6 @@ function libFilter(q){
       const has = [...ch.querySelectorAll('.card')].some(c=>!c.hidden); ch.hidden = !has; ch.open = w.length > 0 && has; });
   });
 }
-function viewDone(){
-  const since = iso(new Date(today.getTime() - 14*864e5));
-  const byId = new Map((BANK||[]).map(b=>[b.docId, b]));
-  const done = ATT.filter(a=>a.date && a.date>=since && counts(byId.get(a.id), a));
-  let html = `<h2 class="sec">Done</h2><p class="lead2">What you finished, day by day. The last two weeks.</p>`;
-  if(!done.length) return html + `<div class="empty"><span class="e">✅</span>Pages you finish will show up here,<br>under the day you did them.</div>`;
-  [...new Set(done.map(a=>a.date))].sort().reverse().forEach((d, n)=>{
-    // One row per page that day, with its best score.
-    const rows = new Map();
-    done.filter(a=>a.date===d).slice().reverse().forEach(a=>{
-      const r = rows.get(a.id);
-      if(!r || (a.pct!=null && (r.pct==null || a.pct>r.pct))) rows.set(a.id, a);
-    });
-    const secs = ATT.filter(a=>a.date===d).reduce((s,a)=>s+a.active, 0);
-    html += `<details class="day"${n===0?' open':''}><summary>${d===iso(today)?'Today':esc(dayLabel(d))}
-      <span class="gn">${rows.size} done${secs?` · ${mins(secs)}`:''}</span></summary>`;
-    rows.forEach(a=>{
-      const low = a.pct!=null && a.pct<PASS, col = low ? 'var(--red)' : 'var(--green)';
-      html += `<div class="row" style="--sc:${subjCol(a.subj)}"><span class="d">${esc(a.subj)}</span>
-        <div class="body"><div class="t">${esc(a.t)}</div>${low?`<div class="sub">↻ Under ${PASS}%, so it's back in To do</div>`:''}</div>
-        <span class="sc" style="color:${col}">${a.pct==null?'✓':a.pct+'%'}</span></div>`;
-    });
-    html += `</details>`;
-  });
-  return html;
-}
-
 /* ---------- pets & badges (the rules live in JS/kid-pets.js) ---------- */
 const RING = 2*Math.PI*58;
 const plural = (n, w) => `${n} ${w}${n===1?'':'s'}`;
@@ -1546,18 +1549,18 @@ function viewPet(){
 
 const viewEl = document.getElementById('view');
 function render(){
-  viewEl.innerHTML = V==='today' ? viewToday() : V==='library' ? viewLibrary() : V==='done' ? viewDone() : V==='report' ? viewReport()
-    : V==='scores' ? viewScores() : V==='pet' ? viewPet() : viewMistakes();
-  if(V==='report' || V==='today') loadOpened();
+  viewEl.innerHTML = V==='first' ? viewFirst() : V==='library' ? viewLibrary() : V==='progress' ? viewProgress()
+    : V==='pet' ? viewPet() : viewToday();
+  if(V==='first') firstSeen();
+  if(V==='progress' || V==='today') loadOpened();
   const L = library();
   document.getElementById('ntoday').textContent = L && L.today.length ? `${L.today.filter(it=>it.a).length}/${L.today.length}` : '';
   const ls = document.getElementById('libsearch'); if(ls) ls.addEventListener('input', ()=>libFilter(ls.value));
-  document.getElementById('ndone').textContent = L ? new Set(ATT.filter(a=>a.date===iso(today) && counts(L.byId.get(a.id), a)).map(a=>a.id)).size || '' : '';
-  document.getElementById('nrep').textContent = summaryOf(iso(today)) ? '📝' : '';
+  document.getElementById('nfirst').textContent = !PARENT && firstUnseen() ? 'NEW' : '';
   const np = document.getElementById('npet'); if(np) np.textContent = petOf(PET) && GAME ? stageIc({ ...PET, xp:GAME.xp }) : '';
-  const nm = mistakes().length;
-  document.getElementById('nmiss').textContent = nm || '';
 }
+// Which tab is on (sign-in picks READ FIRST when Dad wrote something this device hasn't shown yet).
+function showTab(v){ V = v; document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on', x.dataset.v===v)); }
 // 'toggle' doesn't bubble, so listen on the way down.
 viewEl.addEventListener('toggle', e=>{ const k = e.target.dataset && e.target.dataset.k; if(k) OPEN[e.target.open?'add':'delete'](k); }, true);
 viewEl.addEventListener('toggle', e=>{ const d = e.target.dataset && e.target.dataset.wday; if(d) WK_OPEN[d] = e.target.open; }, true);
@@ -1688,7 +1691,7 @@ auth.onAuthStateChanged(async user=>{
     today.toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' });
   signinEl.hidden = true; appEl.hidden = false;
   viewEl.innerHTML = `<div class="empty"><span class="e">⏳</span>Loading your homework…</div>`;
-  try { await load(); render(); }
+  try { await load(); showTab(firstUnseen() ? 'first' : 'today'); render(); }
   catch(e){
     console.error(e);
     viewEl.innerHTML = `<div class="empty"><span class="e">📡</span>Couldn't load your homework.<br>Check the Wi-Fi, then pull down to refresh.</div>`;
