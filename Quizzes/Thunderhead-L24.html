@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thunderhead · Lesson 24 · A predatory view</title>
+<style>
+  :root{
+    --paper:#f1f3f7; --card:#fdfdff; --ink:#1d2430; --soft:#56627a; --line:#d6dce7;
+    --sand:#c9d3e3; --clay:#3d5f93; --clay-dark:#263f69; --sky:#e2eaf5;
+    --good:#3a7d44; --good-bg:#e7f3e8; --bad:#c0392b; --bad-bg:#fbeaea;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:Georgia,"Times New Roman",serif;font-size:18px;line-height:1.55}
+  .wrap{max-width:760px;margin:0 auto;padding:0 18px 60px}
+  header{padding:22px 0 6px}
+  .eyebrow{font:700 12px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--clay)}
+  h1{font-size:34px;line-height:1.15;margin:8px 0 4px}
+  .sub{color:var(--soft);font-size:16px}
+  .scene{display:block;width:100%;height:auto;border-radius:14px;margin:14px 0 4px;border:1px solid var(--line)}
+  .steps{display:flex;gap:6px;margin:18px 0 6px;flex-wrap:wrap}
+  .steps button{flex:1 1 0;min-width:74px;border:1px solid var(--line);background:var(--card);color:var(--soft);
+    font:600 12px/1.2 -apple-system,Helvetica,sans-serif;padding:8px 4px;border-radius:9px;cursor:pointer}
+  .steps button b{display:block;font-size:15px;color:var(--ink)}
+  .steps button.on{background:var(--clay);border-color:var(--clay);color:#fff}
+  .steps button.on b{color:#fff}
+  .steps button.done{background:var(--good-bg);border-color:#bfdcc3;color:var(--good)}
+  .steps button.done b{color:var(--good)}
+  .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:18px}
+  .bar i{display:block;height:100%;background:var(--clay);width:0;transition:width .25s}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:0 0 16px}
+  h2{font-size:24px;margin:0 0 4px}
+  .lead{color:var(--soft);margin:0 0 14px}
+  .mins{font:600 12px/1 -apple-system,Helvetica,sans-serif;color:var(--clay);letter-spacing:.06em;text-transform:uppercase}
+  textarea,input[type=text]{width:100%;font:inherit;color:inherit;background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}
+  textarea{min-height:110px;resize:vertical}
+  textarea:focus,input:focus{outline:none;border-color:var(--clay)}
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .read{background:var(--sky);border:1px dashed #9db2d2;border-radius:12px;padding:14px 16px;margin-top:16px}
+  .read label{display:flex;gap:10px;align-items:center;font-weight:700;margin-top:8px;cursor:pointer}
+  .read input{width:20px;height:20px;accent-color:var(--clay)}
+  .word{border-top:1px solid var(--line);padding:14px 0}
+  .word:first-of-type{border-top:0;padding-top:4px}
+  .word h3{margin:0;font-size:22px;color:var(--clay-dark)}
+  .word .pos{font:italic 14px Georgia,serif;color:var(--soft);margin-left:6px}
+  .word p{margin:4px 0 0}
+  .word .eg{color:var(--soft);font-style:italic}
+  .q{border-top:1px solid var(--line);padding:16px 0 6px}
+  .q:first-of-type{border-top:0;padding-top:2px}
+  .q .n{font:700 12px/1 -apple-system,Helvetica,sans-serif;color:var(--clay);letter-spacing:.08em;text-transform:uppercase}
+  .q p.t{margin:6px 0 10px;font-weight:700}
+  .btn{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1.5px solid var(--line);
+    border-radius:10px;padding:10px 14px;margin:0 0 8px;cursor:pointer}
+  .btn:hover{border-color:var(--clay)}
+  .btn.right{background:var(--good-bg);border-color:var(--good);color:#1f4d27;font-weight:700}
+  .btn.wrong{background:var(--bad-bg);border-color:var(--bad);color:#7d231a}
+  .btn[disabled]{cursor:default}
+  .why{display:none;background:#eaeff7;border-left:4px solid var(--clay);border-radius:0 10px 10px 0;padding:10px 14px;margin:2px 0 10px;font-size:16px}
+  .why.show{display:block}
+  .craft{background:#eaeff7;border-radius:12px;padding:12px 16px;margin:0 0 14px;font-size:16px}
+  .craft b{color:var(--clay-dark)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+  .chip{font:inherit;font-size:16px;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;cursor:pointer;color:inherit}
+  .chip.on{background:var(--clay);border-color:var(--clay);color:#fff}
+  .book{background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:14px}
+  .book h4{margin:0 0 6px;font:700 12px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+  .book ul{margin:0;padding-left:20px}
+  .count{font:600 13px/1 -apple-system,Helvetica,sans-serif;color:var(--soft);margin-top:6px}
+  .count.ok{color:var(--good)}
+  .nav{display:flex;justify-content:space-between;gap:10px;margin-top:6px}
+  .go{font:700 17px Georgia,serif;border:0;border-radius:11px;padding:12px 22px;cursor:pointer;background:var(--clay);color:#fff}
+  .go.back{background:transparent;color:var(--soft);border:1.5px solid var(--line)}
+  .go[disabled]{opacity:.4;cursor:default}
+  .hint{font-size:15px;color:var(--soft);margin:8px 0 0;text-align:right}
+  .score{display:flex;gap:12px;margin:6px 0 16px}
+  .score div{flex:1;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+  .score b{display:block;font-size:30px;line-height:1.1}
+  .score span{font:600 12px/1.2 -apple-system,Helvetica,sans-serif;color:var(--soft);text-transform:uppercase;letter-spacing:.06em}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .vs div{border-radius:12px;padding:12px 14px;border:1.5px solid var(--line);background:#fff}
+  .vs h4{margin:0 0 6px;font:700 12px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+  .vs ul{margin:0;padding-left:20px}
+  .next{background:var(--sky);border-radius:12px;padding:12px 16px;margin-top:14px}
+  .note{font-size:15px;color:var(--soft);margin:10px 0 0;padding:9px 12px;border-radius:10px;background:#eaeff7}
+  .note.ok{background:var(--good-bg);color:#1f4d27}
+  .note.warn{background:var(--bad-bg);color:#7d231a}
+  .note a{color:inherit;font-weight:700}
+  a.go{text-decoration:none;display:inline-block}
+  .link{font:inherit;font-size:15px;background:none;border:0;color:var(--soft);text-decoration:underline;cursor:pointer;padding:0}
+  .steps button[disabled]{opacity:.5;cursor:default}
+  textarea[disabled],.chip[disabled]{opacity:.75;cursor:default}
+  @media (max-width:560px){ h1{font-size:28px} .three,.vs{grid-template-columns:1fr} .steps button{min-width:30%} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Thunderhead · Part Six · Lesson 24 · Chapter 39</div>
+    <h1>A predatory view</h1>
+    <div class="sub">Citra and Marie arrive on Endura, the floating city of the scythes, the day before the inquest. About 48 minutes: 28 to read, 20 for this page.</div>
+    <svg class="scene" viewBox="0 0 760 120" role="img" aria-label="A storm cloud over the sea, and a scythe's ring">
+      <rect width="760" height="120" fill="#dbe4ef"/><rect x="0" y="94" width="760" height="26" fill="#9fb2cc"/>
+      <path d="M0 98 q30 -6 60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0" fill="none" stroke="#c9d6e8" stroke-width="2"/>
+      <g transform="translate(70 18)"><path d="M18 46 a16 16 0 0 1 4 -31 a22 22 0 0 1 41 -6 a17 17 0 0 1 30 12 a14 14 0 0 1 -3 27z" fill="#5b6b84"/><path d="M52 50 l-9 17 h9 l-6 16 l17 -22 h-9 l7 -11z" fill="#f2c94c"/></g>
+      <text x="380" y="62" text-anchor="middle" font-family="Georgia,serif" font-size="26" fill="#3f4d63">Chapter 39</text>
+      <g transform="translate(640 62)"><circle r="22" fill="none" stroke="#b49a5e" stroke-width="6"/><path d="M0 -44 l15 16 l-15 16 l-15 -16z" fill="#eef2f4" stroke="#9aa5ab" stroke-width="2"/><path d="M0 -35 l6 7 l-6 7 l-6 -7z" fill="#2b2118"/></g>
+    </svg>
+  </header>
+
+  <div class="steps" id="steps"></div>
+  <div class="bar"><i id="bar"></i></div>
+  <main id="main"></main>
+</div>
+
+<script>
+/* Thunderhead, Lesson 24 = Chapter 39 (Warren). Built by homework-system/thunderhead-build/build.py from lessons/L24.json:
+   edit the JSON and rebuild, not this file. The book is not printed here; only short phrases are quoted. */
+var C = {
+ "lesson": 24,
+ "chapters": "Chapter 39",
+ "before": "Citra and Marie fly to Endura, the floating city of the scythes, for the inquest. Make three short guesses: what might go wrong on an island where the Thunderhead has no cameras?",
+ "readHead": "Now read the Thunderhead's entry and Chapter 39 in your book.",
+ "readNote": "About 5,600 words, roughly 28 minutes. This is a long one. The chapter moves among Citra and Marie, Xenocrates, and finally Rowan. Notice the small things that go wrong on the island.",
+ "readCheck": "I have read the Thunderhead's entry and Chapter 39",
+ "wordsLead": "Fifteen words from today's reading, each shown in the book's own phrase. Find them on the page as you go. They come back in the Part Six word review.",
+ "predictQ": "Tomorrow is the inquest, and Goddard plans to bring Rowan before the Grandslayers. What do you think will happen when Citra sees Rowan there, and which clues make you think so?",
+ "realityHead": "What Chapter 39 showed",
+ "finishNoteHtml": "Citra feels far from Rowan, yet he is only a short walk away, locked in a basement under the sea. Tomorrow, the inquest will bring them <b>face to face<\/b>.",
+ "nextHtml": "<b>Next: Lesson 25 · Chapters 40–42.<\/b> Faraday and Munira search an old library, and Rand makes a move that does not go as planned."
+};
+var WORDS = [
+ {
+  "w": "influx",
+  "pos": "noun",
+  "m": "A large number of people or things arriving.",
+  "eg": "“that could mean an influx of more new-order scythes”"
+ },
+ {
+  "w": "brouhaha",
+  "pos": "noun",
+  "m": "A noisy fuss or uproar.",
+  "eg": "“she had created a brouhaha big enough”"
+ },
+ {
+  "w": "recuse",
+  "pos": "verb",
+  "m": "To step aside from judging because you might not be fair.",
+  "eg": "“asked by Supreme Blade Kahlo to recuse myself”"
+ },
+ {
+  "w": "enamored",
+  "pos": "adjective",
+  "m": "Filled with love or delight for something.",
+  "eg": "“enamored of the view”"
+ },
+ {
+  "w": "backhanded",
+  "pos": "adjective",
+  "m": "Seeming polite but secretly meant as an insult.",
+  "eg": "“intentionally using her birth name as a backhanded insult”"
+ },
+ {
+  "w": "encumbrance",
+  "pos": "noun",
+  "m": "Something heavy that gets in your way.",
+  "eg": "“So much heavy fabric must be an encumbrance”"
+ },
+ {
+  "w": "cherubic",
+  "pos": "adjective",
+  "m": "Round-faced and sweet, like a chubby baby angel.",
+  "eg": "“You look downright cherubic, Xenocrates”"
+ },
+ {
+  "w": "culmination",
+  "pos": "noun",
+  "m": "The highest point or final result of a long effort.",
+  "eg": "“The culmination of all his life’s ambitions.”"
+ },
+ {
+  "w": "biased",
+  "pos": "adjective",
+  "m": "Unfairly favoring one side.",
+  "eg": "“It would seem biased because it is”"
+ },
+ {
+  "w": "collusion",
+  "pos": "noun",
+  "m": "Secret teamwork to do something wrong.",
+  "eg": "“at the very least, collusion between the two of you”"
+ },
+ {
+  "w": "innuendo",
+  "pos": "noun",
+  "m": "A sly hint that suggests something bad without saying it.",
+  "eg": "“The innuendo was enough to skewer him.”"
+ },
+ {
+  "w": "gossamer",
+  "pos": "adjective",
+  "m": "Very light, thin and delicate.",
+  "eg": "“another of gossamer silver lace”"
+ },
+ {
+  "w": "inkling",
+  "pos": "noun",
+  "m": "A faint idea or hint.",
+  "eg": "“She had not the slightest inkling”"
+ },
+ {
+  "w": "pinnacle",
+  "pos": "noun",
+  "m": "The highest point; the peak.",
+  "eg": "“at the pinnacle of the scythedom, at the top of the world”"
+ },
+ {
+  "w": "gratifying",
+  "pos": "adjective",
+  "m": "Giving pleasure or satisfaction.",
+  "eg": "“would be almost as gratifying as surviving”"
+ }
+];
+var QUIZ = {
+  words: [
+    { q:"Xenocrates has been “asked by Supreme Blade Kahlo to recuse myself.” To recuse yourself is to…", options:["lead the whole meeting", "step aside from judging", "vote twice", "argue loudly for one side"], answer:1,
+      why:"A judge who recuses himself steps out of a case because he might not be fair. Xenocrates openly dislikes Goddard, so Kahlo asks him not to vote." },
+    { q:"Xenocrates tells Goddard, “It would seem biased because it is.” Which word is most nearly OPPOSITE to biased?", options:["unfair", "slanted", "one-sided", "neutral"], answer:3,
+      why:"Biased means favoring one side; unfair, slanted and one-sided are close. Neutral means taking no side. Xenocrates finally admits out loud that he is not neutral about Goddard." },
+    { q:"The Supreme Blade says, “You look downright cherubic, Xenocrates.” Cherubic means…", options:["chubby, like a baby angel", "fierce and strong, like a warrior", "pale, like a ghost", "wise, like an old owl"], answer:0,
+      why:"A cherub is a chubby baby angel in old paintings. Kahlo is mocking Xenocrates's weight in front of the whole council, and he turns beet-red." },
+    { q:"Goddard says Rowan's visit to the bathhouse suggests “collusion between the two of you.” Collusion is…", options:["an open argument", "a friendly contest", "secret teamwork to cheat", "a public apology to someone"], answer:2,
+      why:"Collusion is working together in secret to do something wrong. Xenocrates did nothing wrong, but Goddard knows the suggestion alone could destroy him." },
+    { q:"At her first opera, Citra “had not the slightest inkling” that Faraday would choose her. An inkling is…", options:["a loud warning", "a faint hint or idea", "a written letter", "a complete plan in detail"], answer:1,
+      why:"An inkling is a small hint that something is true. Citra had no idea that night; Rowan, Citra remembers, had suspected it." },
+    { q:"Xenocrates is “at the pinnacle of the scythedom, at the top of the world.” Which phrase is closest in meaning to pinnacle?", options:["lowest point", "turning point", "starting point", "highest point"], answer:3,
+      why:"A pinnacle is a peak, like the tip of a mountain. Xenocrates has reached the highest place a scythe can go, yet he still feels trapped." }
+  ],
+  check: [
+    { q:"Citra changes the window view to a crowd of sharks and calls it “A much more accurate view of our current situation.” What does she mean?", options:["She wants to go swimming later", "Dangerous enemies surround them", "Sharks are her favorite animal", "Xenocrates is a gentle old friend"], answer:1,
+      why:"Sharks are predators. Citra feels that she and Marie are swimming among scythes who want to devour them. That shark view gives the chapter its title." },
+    { q:"Why will Xenocrates not vote at the inquest?", options:["He supports Goddard in secret", "He is too new to have any vote", "Curie asked him to stay out of it", "Kahlo thinks he cannot be fair"], answer:3,
+      why:"Kahlo feels he “cannot be impartial,” and Xenocrates admits she is right. He hopes Marie wins, but his hope will not count as a vote." },
+    { q:"Goddard hands Xenocrates Rowan's black robe and mentions the bathhouse meeting, then promises to keep the secret. What is his real purpose?", options:["To show he could ruin him anytime", "To ask for a job on the council", "To return a gift from long ago", "To admit that Rowan had escaped from him"], answer:0,
+      why:"Goddard is not blackmailing Xenocrates yet. He only wants him to know that he could, which leaves Xenocrates “pinched between Goddard’s stolen fingers.”" },
+    { q:"The vault holds enough gems for nearly 400,000 scythes. Why does this puzzle Citra?", options:["The gems look fake to her", "She thought the vault would be empty inside", "That is far more than any world needs", "Rings are no longer given to scythes"], answer:2,
+      why:"The world needs only a few thousand scythes. Why would the founders prepare for so many? The guide cheerfully avoids the question, which makes it even more of a mystery." },
+    { q:"Marie warns that if she becomes High Blade, she will have to hunt Rowan down. How does Citra respond?", options:["She threatens to quit the scythedom", "She begs Marie to pardon him", "She accepts it, though it hurts", "She says Rowan is already dead"], answer:2,
+      why:"Citra says, “If it is your justice, then I will accept it.” It pains her deeply, but she will not ask Marie to break the scythedom's rules for her sake." }
+  ],
+  craft: [
+    { q:"On Endura, an elevator is out of order, a plane must circle, and the window shades refuse to work. What does the author suggest with these details?", options:["Endura's builders were lazy people", "The scythes cannot run things well", "The Thunderhead is attacking the city", "The island was built just last year"], answer:1,
+      why:"Everywhere else, the Thunderhead fixes things at once. Endura runs on human hands, and it is starting to fail. Small cracks like these can hint at bigger trouble later." },
+    { q:"Xenocrates feels like “a bug ever so carefully pinched between Goddard’s stolen fingers.” What does this metaphor show?", options:["Goddard has total power over him", "Xenocrates is afraid of insects", "Xenocrates has lost a lot of weight", "Goddard wants to be his best friend"], answer:0,
+      why:"A pinched bug cannot escape, and it lives only as long as the fingers allow. The words “stolen fingers” also reminds us that Goddard's body belonged to Tyger." },
+    { q:"Xenocrates has reached “The culmination of all his life’s ambitions,” yet he feels like a child picked last for a team. Why does the author show this contrast?", options:["Reaching the top did not bring respect", "Xenocrates is secretly a child", "He wants to go back to MidMerica", "The council has given him a sports team"], answer:0,
+      why:"Xenocrates always wanted more power. Now he has it, and he is mocked and threatened anyway. The contrast shows that climbing higher does not cure his need for respect." },
+    { q:"Citra feels far from Rowan, “Perhaps because there were no miles between them.” What does this final line of her section mean?", options:["She is dreaming about Rowan", "Rowan has already been gleaned", "Rowan is on the same island", "She has forgotten about him"], answer:2,
+      why:"Citra does not know that Goddard has brought Rowan to Endura, but we do. He is only a short walk from the opera house. The line plays with the reader's secret knowledge." },
+    { q:"Rowan plans to grin and wink at Citra as he is gleaned, in “Cool, casual defiance.” Why?", options:["To make Citra laugh one last time", "To trick the guards into setting him free", "To hide that he has a secret plan", "To show Goddard cannot truly hurt him"], answer:3,
+      why:"Goddard wants Citra scarred and Rowan terrified. A wink says, as Rowan thinks, that Goddard can end him but cannot hurt him. Denying Goddard that satisfaction is Rowan's last victory." }
+  ]
+};
+var TERMS = [
+ [
+  "setting",
+  "where and when a story happens"
+ ],
+ [
+  "foreshadowing",
+  "hints about what will happen later"
+ ],
+ [
+  "metaphor",
+  "describing one thing as if it were another, without like or as"
+ ],
+ [
+  "contrast",
+  "two very different things placed side by side"
+ ]
+];
+var PROMPTS = {
+ "A": {
+  "name": "Analysis",
+  "q": "The island's guide calls Endura “paradise,” yet the chapter is titled “A Predatory View.” How does the author show that this beautiful island is also a dangerous place?",
+  "how": "① Answer the question in your first sentence. ② Give two details from Chapter 39. ③ Name one tool the author uses: setting (where and when a story happens), contrast (two very different things side by side), or foreshadowing (hints about what will happen later). ④ Explain what this tells us about the scythedom itself.",
+  "ph": "Endura looks like paradise, but the author shows it is dangerous by …",
+  "kind": "analysis"
+ },
+ "B": {
+  "name": "Argument",
+  "q": "Faraday once told Citra and Rowan that “not wanting the job is the first step toward deserving it.” Do people who do not want power make better leaders?",
+  "how": "① Answer yes or no in your first sentence. ② Give two reasons, using characters from the book or examples from real life. ③ Give the other side in one sentence (“Someone might say…”). ④ Explain why your side is stronger.",
+  "ph": "People who do not want power do / do not make better leaders, because …",
+  "kind": "argument"
+ }
+};
+var CLUES = [
+ "the out-of-order elevator",
+ "the shark view",
+ "the black robe",
+ "the Enduring Heart",
+ "400,000 gems",
+ "no miles between them"
+];
+var REALITY = [
+ "On Endura, things keep breaking, and Xenocrates has been asked to step aside from the inquest.",
+ "Goddard hands Xenocrates Rowan's black robe and makes it clear that he could ruin him.",
+ "In the vault, Citra sees the founders' robes and enough gems for 400,000 scythes, while Rowan waits nearby."
+];
+var STEPS = [
+  { id:'before', n:'1', label:'Before' },
+  { id:'words',  n:'2', label:'Words' },
+  { id:'check',  n:'3', label:'Read between' },
+  { id:'craft',  n:'4', label:'Craft' },
+  { id:'clues',  n:'5', label:'Predict' },
+  { id:'write',  n:'6', label:'Write' },
+  { id:'done',   n:'★', label:'Finish' }
+];
+
+/* ---------- the shape quiz-report.js looks for (its 'picks' adapter) ----------
+   QUIZ[] flat, picks[], locked, pick(i, j), finishQuiz(), resetQuiz(). REPORT_WRITING is set just around
+   finishQuiz() the first time, so the paragraph goes to `writings` with the same ID as the attempt. */
+var BYSET = QUIZ, SETS = ['words', 'check', 'craft'], OFF = {};
+QUIZ = [];
+SETS.forEach(function (s) { OFF[s] = QUIZ.length; BYSET[s].forEach(function (q) { QUIZ.push(q); }); });
+var picks = QUIZ.map(function () { return null; });
+var locked = false;
+var REPORT_WRITING = null;
+var HAS_WRITE = STEPS.some(function (s) { return s.id === 'write'; });
+// The step whose Next button hands everything in: the paragraph step, or (word reviews) the step before Finish.
+function handStep(i) { return HAS_WRITE ? STEPS[i].id === 'write' : !!STEPS[i + 1] && STEPS[i + 1].id === 'done'; }
+
+/* ---------- state (this device) ---------- */
+// A parent's preview (?preview=1, the same test quiz-report.js uses) records nothing, so it keeps its own
+// state: it must never leave the kid's page looking finished and handed in.
+var PREVIEW = /(?:^|&)preview=1(?:&|$)/.test(location.search.slice(1));
+var LESSON = C.lesson, CHAPTERS = C.chapters, KEY = 'thunderhead.l' + LESSON + '.v1' + (PREVIEW ? '.preview' : ''), NB_KEY = 'thunderhead.notebook.v1' + (PREVIEW ? '.preview' : '');
+var S = { step: 0, guess: ['', '', ''], read: false, picks: null, clues: [], clueWhy: '', essay: '', prompt: 'A',
+          pasted: 0, writeSecs: 0, sent: false, done: false, finished: false, lastPicks: null, elsewhere: false };
+// Nobody signed in: quiz-report.js would drop the record, so the paragraph is not handed in (it stays on this device).
+function noOne() { return !PREVIEW && AUTH_KNOWN && !ME && !S.sent; }
+// quiz-report.js did not load (the network dropped): nothing would be recorded at all.
+function noReporter() { return !PREVIEW && !window.QuizReport; }
+function blocked() { return noOne() || noReporter(); }
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+(function () {
+  var saved = lsGet(KEY);
+  if (!saved || typeof saved !== 'object') return;
+  Object.keys(S).forEach(function (k) { if (saved[k] !== undefined && saved[k] !== null) S[k] = saved[k]; });
+  if (!Array.isArray(S.guess)) S.guess = ['', '', ''];
+  if (!Array.isArray(S.clues)) S.clues = [];
+  if (Array.isArray(S.picks) && S.picks.length === QUIZ.length) picks = S.picks.map(function (p) { return typeof p === 'number' ? p : null; });
+  S.step = Math.max(0, Math.min(STEPS.length - 1, +S.step || 0));
+  // A retry left half done does not hide a chapter that was finished: go back to the finished answers.
+  if (S.finished && !S.done && Array.isArray(S.lastPicks) && S.lastPicks.length === QUIZ.length) { picks = S.lastPicks.slice(); S.done = true; }
+  if (S.done) { locked = true; S.step = STEPS.length - 1; }
+})();
+function save() { S.picks = picks; lsSet(KEY, S); }
+// The notebook is shared by every Thunderhead lesson page on this device.
+function saveNotebook() {
+  var nb = lsGet(NB_KEY); if (!nb || typeof nb !== 'object') nb = {};
+  nb['l' + LESSON] = { clues: S.clues.slice(), prediction: S.clueWhy.trim() };
+  lsSet(NB_KEY, nb);
+}
+
+/* ---------- who is signed in (the paragraph only reaches Dad when the kid is) ---------- */
+var ME = null, AUTH_KNOWN = false;
+function softDraw() {              // not while he is typing: a redraw would take the box out from under him
+  var a = document.activeElement;
+  if (a && (a.id === 'essay' || a.id === 'clueWhy')) refreshNext(); else draw();
+}
+function watchSignIn() {
+  if (handStep(S.step)) softDraw();              // the first draw ran before quiz-report.js loaded
+  if (PREVIEW || !window.QuizReport || !QuizReport.ready) return;
+  QuizReport.ready.then(function (fb) {
+    fb.auth.onAuthStateChanged(function (u) {
+      ME = u && !u.isAnonymous ? u : null; AUTH_KNOWN = true;
+      if (handStep(S.step)) softDraw();
+      // Handed in from another device already? Then this one must not send a second paragraph.
+      if (!ME || S.sent || !fb.db) return;
+      fb.db.collection('writings').where('kidId', '==', ME.uid).where('itemId', '==', QuizReport.itemId).limit(1).get()
+        .then(function (q) {
+          if (q.empty || S.sent) return;
+          S.sent = true; S.elsewhere = true; save();
+          if (STEPS[S.step].id === 'write' || STEPS[S.step].id === 'clues') draw();
+        }).catch(function () {});
+    });
+  }).catch(function () {});
+}
+
+/* ---------- helpers ---------- */
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function words(s) { var m = String(s || '').trim().match(/[A-Za-z0-9'’\-]+/g); return m ? m.length : 0; }
+function setDone(set) { return BYSET[set].every(function (q, i) { return picks[OFF[set] + i] != null; }); }
+function score() { return QUIZ.filter(function (q, i) { return picks[i] === q.answer; }).length; }
+var MIN_WORDS = 80, MIN_PREDICT = 12;
+function stepReady(i) {
+  var id = STEPS[i].id;
+  if (id === 'before') return S.read && (C.noGuess || S.guess.some(function (g) { return String(g).trim(); }));
+  if (id === 'words' || id === 'check' || id === 'craft') return setDone(id);
+  // Once the paragraph is handed in (here, or on another device) these two are fixed and no longer hold him up.
+  if (id === 'clues') return S.sent || (S.clues.length > 0 && words(S.clueWhy) >= MIN_PREDICT);
+  if (id === 'write') return S.sent || words(S.essay) >= MIN_WORDS;
+  return true;
+}
+function firstNotReady() { for (var i = 0; i < STEPS.length - 1; i++) if (!stepReady(i)) return i; return -1; }
+
+/* ---------- answering ---------- */
+function pick(i, j) {
+  if (locked || picks[i] != null) return;
+  picks[i] = j; save(); draw();
+}
+function finishQuiz() {            // quiz-report.js grades after this, and only if locked turned true
+  if (picks.every(function (p) { return p != null; })) locked = true;
+}
+function resetQuiz() {             // "try the questions again": the paragraph stays, it is not sent twice
+  picks = QUIZ.map(function () { return null; });
+  locked = false; S.done = false; S.step = 1; save(); draw(); window.scrollTo(0, 0);
+}
+function handIn() {
+  var gap = firstNotReady();
+  if (gap >= 0) { go(gap); return; }
+  if (blocked()) { draw(); return; }
+  tickWrite();
+  if (HAS_WRITE) saveNotebook();
+  if (HAS_WRITE && !S.sent && !PREVIEW) {
+    var P = PROMPTS[S.prompt] || PROMPTS.A, essay = S.essay.trim();
+    var text = essay + '\n\nMy prediction: ' + S.clueWhy.trim() + '\nWatching: ' + S.clues.join(', ');
+    REPORT_WRITING = { pid: 'thunderhead-l' + LESSON + '-' + (S.prompt === 'B' ? 'B' : 'A'), prompt: 'Thunderhead, Lesson ' + LESSON + ' (' + CHAPTERS + ') · ' + P.name + ': ' + P.q,
+      promptKind: (PROMPTS[S.prompt === 'B' ? 'B' : 'A'].kind || (S.prompt === 'B' ? 'argument' : 'analysis')), text: text.slice(0, 20000), words: words(essay),
+      secs: Math.round(S.writeSecs), pasted: S.pasted || 0, status: 'submitted', draftNo: 1, reportVersion: 2 };
+  }
+  finishQuiz();                    // records the attempt, then the paragraph
+  REPORT_WRITING = null;
+  if (!locked) return;
+  S.sent = true; S.done = true; S.finished = true; S.lastPicks = picks.slice();
+  S.step = STEPS.length - 1; save(); draw(); window.scrollTo(0, 0);
+}
+
+/* time spent on the writing step (told to whoever marks it) */
+var writeFrom = 0;
+function tickWrite() { if (writeFrom) { S.writeSecs += (Date.now() - writeFrom) / 1000; writeFrom = 0; } }
+function startWrite() { if (!writeFrom && !S.sent) writeFrom = Date.now(); }
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { tickWrite(); save(); } else if (STEPS[S.step].id === 'write') startWrite();
+});
+
+/* ---------- screens ---------- */
+function quizHtml(set) {
+  return BYSET[set].map(function (q, i) {
+    var at = OFF[set] + i, p = picks[at], answered = p != null;
+    return '<div class="q"><div class="n">Question ' + (i + 1) + ' of ' + BYSET[set].length + '</div><p class="t">' + esc(q.q) + '</p>' +
+      q.options.map(function (o, j) {
+        var cls = 'btn' + (answered && j === q.answer ? ' right' : '') + (answered && j === p && j !== q.answer ? ' wrong' : '');
+        return '<button class="' + cls + '" onclick="pick(' + at + ',' + j + ')"' + (answered || locked ? ' disabled' : '') + '>' + esc(o) + '</button>';
+      }).join('') +
+      '<div class="why' + (answered ? ' show' : '') + '"><b>' + (answered && p === q.answer ? 'Yes. ' : 'Not quite. ') + '</b>' + esc(q.why) + '</div></div>';
+  }).join('');
+}
+function nbHtml() {
+  var nb = lsGet(NB_KEY), out = [];
+  if (nb && typeof nb === 'object') for (var k = 1; k < LESSON; k++) {
+    var e = nb['l' + k]; if (!e) continue;
+    (e.clues || []).forEach(function (c) { out.push('<li style="color:#8a7866"><b>L' + k + '</b> · watching: ' + esc(c) + '</li>'); });
+    if (e.prediction) out.push('<li style="color:#8a7866"><b>L' + k + '</b> · “' + esc(e.prediction) + '”</li>');
+  }
+  out = out.concat(S.clues.map(function (c) { return '<li><b>L' + LESSON + '</b> · watching: ' + esc(c) + '</li>'; }));
+  if (S.clueWhy.trim()) out.push('<li><b>L' + LESSON + '</b> · “' + esc(S.clueWhy.trim()) + '”</li>');
+  return out.length ? out.join('') : '<li style="color:#9a8a78">Nothing yet. Pick a clue above.</li>';
+}
+var VIEW = {
+  before: function () {
+    return '<div class="card"><div class="mins">Step 1 · 2 minutes</div><h2>Before you open the book</h2>' +
+      '<p class="lead">' + esc(C.before) + '</p>' +
+      '<div class="three">' + [0, 1, 2].map(function (i) { return '<input type="text" data-guess="' + i + '" placeholder="Maybe…" maxlength="60" value="' + esc(S.guess[i] || '') + '">'; }).join('') + '</div>' +
+      '<div class="read"><b>' + esc(C.readHead) + '</b> ' + esc(C.readNote) +
+      '<label><input type="checkbox" id="read"' + (S.read ? ' checked' : '') + '> ' + esc(C.readCheck) + '</label></div></div>';
+  },
+  words: function () {
+    return '<div class="card"><div class="mins">Step 2 · 6 minutes</div><h2>Words from the book</h2>' +
+      '<p class="lead">' + esc(C.wordsLead) + '</p>' +
+      WORDS.map(function (w) { return '<div class="word"><h3>' + w.w + '<span class="pos">' + w.pos + '</span></h3><p>' + esc(w.m) + '</p><p class="eg">' + esc(w.eg) + '</p></div>'; }).join('') + '</div>' +
+      '<div class="card">' + quizHtml('words') + '</div>';
+  },
+  check: function () {
+    return '<div class="card"><div class="mins">Step 3 · 5 minutes</div><h2>Read between the lines</h2>' +
+      '<p class="lead">None of these answers is printed in the chapter. Each one has to be worked out from what is there, and from what is left unsaid. Keep the book open.</p>' + quizHtml('check') + '</div>';
+  },
+  craft: function () {
+    return '<div class="card"><div class="mins">Step 4 · 4 minutes</div><h2>Craft: how the effect is built</h2>' +
+      '<div class="craft"><b>Terms for today.</b> ' + TERMS.map(function (t) { return '<b>' + t[0] + '</b>: ' + t[1]; }).join(' · ') + '.</div>' +
+      quizHtml('craft') + '</div>';
+  },
+  clues: function () {
+    var n = words(S.clueWhy), ro = S.sent ? ' disabled' : '';
+    return '<div class="card"><div class="mins">Step 5 · 2 minutes</div><h2>Detective notebook</h2>' +
+      '<p class="lead">Small things in this chapter come back later. Your notebook follows you through all 23 lessons, and your predictions get checked when the book answers them.</p>' +
+      '<p><b>Which of these will matter later?</b> Pick the ones you would bet on.</p>' +
+      '<div class="chips">' + CLUES.map(function (c) { return '<button class="chip' + (S.clues.indexOf(c) >= 0 ? ' on' : '') + '" data-clue="' + esc(c) + '"' + ro + '>' + esc(c) + '</button>'; }).join('') + '</div>' +
+      '<p><b>Make one prediction and give your evidence.</b> ' + esc(C.predictQ) + '</p>' +
+      '<textarea id="clueWhy" style="min-height:80px" maxlength="600" placeholder="I predict … because the chapter …"' + ro + '>' + esc(S.clueWhy) + '</textarea>' +
+      '<div class="count' + (n >= MIN_PREDICT ? ' ok' : '') + '" id="pcount">' + n + ' words · at least ' + MIN_PREDICT + '</div>' +
+      '<div class="book"><h4>My notebook so far</h4><ul id="nb">' + nbHtml() + '</ul></div></div>';
+  },
+  write: function () {
+    var n = words(S.essay), P = PROMPTS[S.prompt] || PROMPTS.A, ro = S.sent ? ' disabled' : '';
+    return '<div class="card"><div class="mins">Step 6 · 8 minutes</div><h2>Write one paragraph</h2>' +
+      '<p class="lead">Choose one. Your paragraph is read and marked by Dad, not by this page.</p>' +
+      '<div class="chips">' + ['A', 'B'].map(function (k) { return '<button class="chip' + (S.prompt === k ? ' on' : '') + '" data-prompt="' + k + '"' + ro + '>' + k + ' · ' + PROMPTS[k].name + '</button>'; }).join('') + '</div>' +
+      '<p><b>' + esc(P.q) + '</b></p>' +
+      '<div class="craft"><b>What a strong answer does:</b> ' + esc(P.how) + '</div>' +
+      '<textarea id="essay" style="min-height:210px" maxlength="6000" placeholder="' + (PROMPTS[S.prompt === 'B' ? 'B' : 'A'].ph || '') + '"' + ro + '>' + esc(S.essay) + '</textarea>' +
+      '<div class="count' + (n >= MIN_WORDS ? ' ok' : '') + '" id="count">' + n + ' words · aim for 80 to 120</div>' +
+      (S.sent ? '<p class="note ok">' + (S.elsewhere ? 'You already handed in a paragraph for this lesson on another device, so this one will not be sent.' : 'You already handed this paragraph in. It cannot be changed here.') + '</p>'
+        : PREVIEW ? '<p class="note">Preview: nothing on this page is recorded or handed in.</p>'
+        : noReporter() ? '<p class="note warn">This page could not connect to the homework system, so nothing can be handed in right now. Your work is saved on this device. Reload the page, then hand it in.</p>'
+        : noOne() ? '<p class="note warn">You are not signed in, so your paragraph cannot reach Dad. It is saved on this device. <a href="../homework.html">Sign in on My Homework</a>, then come back and hand it in.</p>'
+        : '<p class="note">When you press the button, your answers and your paragraph are handed in. You cannot change the paragraph afterwards, so read it through once.</p>') +
+      '</div>';
+  },
+  done: function () {
+    var got = score(), all = QUIZ.length, pct = Math.round(got / all * 100);
+    var mine = S.guess.filter(function (g) { return String(g).trim(); });
+    return '<div class="card"><div class="mins">Lesson ' + LESSON + ' complete</div><h2>' + (pct >= 80 ? 'Sharp reading.' : 'Go back and read the explanations for the ones you missed.') + '</h2>' +
+      '<div class="score"><div><b>' + got + ' / ' + all + '</b><span>questions right</span></div><div><b>' + pct + '%</b><span>' + (pct >= 80 ? 'passed' : '80% to pass') + '</span></div><div><b>' + words(S.essay) + '</b><span>words written</span></div></div>' +
+      (PREVIEW ? '<p class="note">Preview: nothing was recorded or handed in.</p>'
+        : '<p class="note ok">' + (navigator.onLine === false ? 'You are offline, so it is saved on this device and will be sent when the internet is back. ' : '') +
+          '📬 Your paragraph and your prediction are handed in. Dad will read and mark the paragraph, and it will show up on <b>My Homework</b>.</p>') +
+      '<p><b>Remember your three guesses?</b></p>' +
+      '<div class="vs"><div><h4>What you guessed</h4><ul>' + (mine.length ? mine.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') : '<li>(nothing typed)</li>') + '</ul></div>' +
+      '<div><h4>' + esc(C.realityHead) + '</h4><ul>' + REALITY.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div></div>' +
+      '<p style="margin-top:14px">' + C.finishNoteHtml + '</p>' +
+      '<div class="book"><h4>My notebook so far</h4><ul>' + nbHtml() + '</ul></div>' +
+      '<div class="next">' + C.nextHtml + '</div></div>';
+  }
+};
+
+/* ---------- drawing ---------- */
+function draw() {
+  var id = STEPS[S.step].id, last = S.step === STEPS.length - 1, ready = stepReady(S.step);
+  $('steps').innerHTML = STEPS.map(function (s, i) {
+    var reach = S.done || i < STEPS.length - 1;
+    var cls = i === S.step ? 'on' : (i < STEPS.length - 1 && stepReady(i) && (S.done || i < S.step) ? 'done' : '');
+    return '<button class="' + cls + '" data-step="' + i + '"' + (reach ? '' : ' disabled') + '><b>' + s.n + '</b>' + s.label + '</button>';
+  }).join('');
+  $('bar').style.width = Math.round(S.step / (STEPS.length - 1) * 100) + '%';
+  var right;
+  if (last) right = '<a class="go" href="../homework.html">Back to My Homework</a>';
+  else if (handStep(S.step) && !S.done) right = '<button class="go" id="next"' + (ready && !blocked() ? '' : ' disabled') + '>' + (S.sent ? 'Finish →' : 'Hand in and finish →') + '</button>';
+  else right = '<button class="go" id="next"' + (ready ? '' : ' disabled') + '>Next →</button>';
+  $('main').innerHTML = VIEW[id]() +
+    '<div class="nav"><button class="go back" id="back"' + (S.step === 0 ? ' disabled' : '') + '>← Back</button>' + right + '</div>' +
+    (last ? '<p class="hint"><button class="link" id="again">Try the questions again</button></p>'
+          : '<p class="hint" id="hint"' + (ready ? ' style="display:none"' : '') + '>Finish this step to go on.</p>');
+  if (id === 'write') startWrite(); else tickWrite();
+}
+function refreshNext() {
+  var b = $('next'); if (!b) return;
+  var ready = stepReady(S.step); b.disabled = !ready || (STEPS[S.step].id === 'write' && !S.done && blocked());
+  var h = $('hint'); if (h) h.style.display = ready ? 'none' : '';
+}
+function go(i) {
+  i = Math.max(0, Math.min(STEPS.length - 1, i));
+  if (i === STEPS.length - 1 && !S.done) return;            // the finish page only after handing in
+  S.step = i; save(); draw(); window.scrollTo(0, 0);
+}
+
+document.addEventListener('click', function (e) {
+  var t = e.target.closest('button'); if (!t || t.disabled) return;
+  if (t.dataset.step != null) return go(+t.dataset.step);
+  if (t.id === 'back') return go(S.step - 1);
+  if (t.id === 'again') return resetQuiz();
+  if (t.id === 'next') {
+    if (!stepReady(S.step)) return;
+    if (handStep(S.step) && !S.done) return handIn();
+    return go(S.step + 1);
+  }
+  if (S.sent) return;                                       // handed in: the notebook and the paragraph are fixed
+  if (t.dataset.prompt) { S.prompt = t.dataset.prompt; save(); draw(); return; }
+  if (t.dataset.clue) {
+    var c = t.dataset.clue, at = S.clues.indexOf(c);
+    if (at >= 0) S.clues.splice(at, 1); else S.clues.push(c);
+    save(); t.classList.toggle('on'); $('nb').innerHTML = nbHtml(); refreshNext();
+  }
+});
+document.addEventListener('input', function (e) {
+  var t = e.target, n, c;
+  if (t.dataset.guess != null) S.guess[+t.dataset.guess] = t.value;
+  else if (t.id === 'read') S.read = t.checked;
+  else if (t.id === 'clueWhy') { S.clueWhy = t.value; $('nb').innerHTML = nbHtml(); n = words(t.value); c = $('pcount');
+    c.textContent = n + ' words · at least ' + MIN_PREDICT; c.className = 'count' + (n >= MIN_PREDICT ? ' ok' : ''); }
+  else if (t.id === 'essay') { S.essay = t.value; n = words(t.value); c = $('count');
+    c.textContent = n + ' words · aim for 80 to 120'; c.className = 'count' + (n >= MIN_WORDS ? ' ok' : ''); }
+  else return;
+  save(); refreshNext();
+});
+document.addEventListener('paste', function (e) {
+  if (e.target && e.target.id === 'essay') { try { S.pasted += ((e.clipboardData || window.clipboardData).getData('text') || '').length; save(); } catch (err) {} }
+});
+window.addEventListener('pagehide', function () { tickWrite(); save(); });
+if (typeof VIEW_EXTRA === 'object') Object.keys(VIEW_EXTRA).forEach(function (k) { VIEW[k] = VIEW_EXTRA[k]; });
+draw();
+</script>
+<script src="../JS/quiz-report.js"></script>
+<script>watchSignIn();</script>
+</body>
+</html>

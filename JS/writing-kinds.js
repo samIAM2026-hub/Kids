@@ -33,7 +33,7 @@
     // each Scythe lesson page (Quizzes/Scythe-L1.html … -L23, 2026-11-19).
     // A page in Quizzes/ has a bare file name as its item ID (bank hrefs are relative to Quizzes/).
     { key: 'reading', zh: '阅读',       en: 'Reading',           color: '#b9562b', drafts: 'one',
-      pages: [], match: /^(Holes-Ch\d+[a-z]?|Scythe-L\d+)\.html$/ }
+      pages: [], match: /^(Holes-Ch\d+[a-z]?|Scythe-L\d+|Thunderhead-L\d+)\.html$/ }
   ];
   var BY_KEY = {};
   LIST.forEach(function (k) { BY_KEY[k.key] = k; });
