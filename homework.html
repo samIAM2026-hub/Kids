@@ -462,6 +462,7 @@
 <script src="JS/kid-pets.js"></script>
 <script src="JS/writing-kinds.js"></script>
 <script src="JS/parent-view.js"></script>
+<script src="JS/basa-rounds.js"></script>
 <script>
 /* =====================================================================
    Kids' homework page
@@ -561,6 +562,9 @@ let WITHDRAWN = new Set();
 let MARKED = [];
 // Time on pages opened and not handed in (progress/), the same as parent.html's UNF: [{ id, date, lab, active }].
 // Read only when My day is drawn (loadOpened), not on every load(). WK_LAB: item id → subject label (set in load()).
+// Warren's BASA show practice (JS/basa-rounds.js): today's { done, total } from his recordings; null = not on for this
+// kid today. Opening the studio isn't doing it: it is done when all the recordings are in.
+let BASA = null;
 let OPENED = [], OPENED_AT = 0, WK_LAB = () => '';
 // PET / SIB: my pet doc and the other kid's — null = not picked yet, undefined = couldn't read it.
 let PET, SIB, GAME = null, petSkipped = false;
@@ -584,7 +588,8 @@ function touch(force){
 /* ---------- data ---------- */
 async function load(){
   const sib = Object.values(KIDS).find(k=>k.uid!==ME.uid);
-  const [days, att, pet, sibPet, wr, prof, bank, picks] = await Promise.all([
+  const basaOn = ME.uid===BasaRounds.UID && BasaRounds.on(iso(today));
+  const [days, att, pet, sibPet, wr, prof, bank, picks, basaRows] = await Promise.all([
     // Read less (JS/fs-cache.js, 2026-10-22: the free plan's 50,000 reads a day ran out). All my assigned days
     // (older ones tell the subject of past attempts): the last 14 days and later are re-read, older ones come
     // from this device's copy.
@@ -606,8 +611,12 @@ async function load(){
     FsCache.bank(db, `kc1.bank.${ME.key}`, db.collection('bank').where('kid','in',[ME.key,'both']))
       .then(docs=>docs.map(d=>({ docId:d.id, ...d.data() }))).catch(e=>{ console.warn('[bank]', e.code||e); return null; }),
     // My own picks for today. Can't read them → an empty pick list, nothing else breaks.
-    db.doc(`kidPicks/${ME.uid}__${iso(today)}`).get().then(d=>(d.data()||{}).items||[]).catch(e=>{ console.warn('[picks]', e.code||e); return []; })
+    db.doc(`kidPicks/${ME.uid}__${iso(today)}`).get().then(d=>(d.data()||{}).items||[]).catch(e=>{ console.warn('[picks]', e.code||e); return []; }),
+    // Can't read them → it stays in To do without a count, nothing else breaks.
+    basaOn ? db.collection('recordings').where('kidId','==',ME.uid).where('day','==',iso(today)).get()
+      .then(s=>s.docs.map(d=>d.data())).catch(e=>{ console.warn('[recordings]', e.code||e); return null; }) : null
   ]);
+  BASA = !basaOn ? null : basaRows ? BasaRounds.progress(basaRows, iso(today)) : { done:0, total:0 };
   BANK = bank; PICKS = picks; PROFILE = prof;
   MARKED = wr ? wr.docs.map(d=>Object.assign({ id:d.id }, d.data())).filter(w=>w.status==='reviewed' && !w.seenAt) : [];
   // A pet that can't be read this time keeps what we already knew.
@@ -735,6 +744,12 @@ function card(it, a, x = {}){
          data-open="${esc(it.id)}">Open ↗</a>
        <button class="go again" data-done="${esc(it.id)}">✓ I'm done</button></span>`
     : `<a class="go" href="${esc(pageUrl(it.href))}">Start →</a>`;
+  const basa = !!BASA && it.id===BasaRounds.ITEM;
+  if(basa && !a && BASA.total){
+    const n = BasaRounds.daysLeft(iso(today));
+    status = `<div class="status">🎙️ ${BASA.done} of ${BASA.total} recordings · 🎭 ${n} day${n===1?'':'s'} to the show</div>`;
+    if(BASA.done) btn = btn.replace('Start →', 'Continue →');
+  }
   if(a){
     status = !scored ? `<div class="status ok">✓ Done</div>`
       : low ? `<div class="status ok">✓ Done · ${a.pct}%</div>`
@@ -762,7 +777,7 @@ function card(it, a, x = {}){
     <div class="body">
       <div class="t">${bookFirst ? `${esc(bookName)} · ` : ''}${esc(it.t)}</div>
       <div class="meta">${it.subj?`<span class="sjt"><i></i>${esc(it.subj)}</span>`:''}<span class="kind">${KIND[it.type]||'Task'}</span>${esc(shownBook)}${size}${made}${it.carried?`<span class="carry">${lateTag(it)}</span>`:''}${
-        it.retry!=null?`<span class="carry">↻ Try again · best ${it.retry}%</span>`:''}${it.fixed?`<span class="carry">📅 ${it.daily?'Every weekday':'Today'}</span>`:''}${
+        it.retry!=null?`<span class="carry">↻ Try again · best ${it.retry}%</span>`:''}${it.fixed?`<span class="carry">📅 ${it.daily?(basa?'Every day until the show':'Every weekday'):'Today'}</span>`:''}${
         it.picked && !it.carried?`<span class="carry">⭐ Picked for you</span>`:''}${it.mine?`<span class="carry mine">🙋 I picked</span>`:''}</div>
       ${status}
     </div>
@@ -1120,7 +1135,10 @@ function library(){
   const day = iso(today), wd = today.getDay(), weekday = wd>0 && wd<6;
   const byId = new Map(BANK.map(b=>[b.docId, b]));
   const tries = id => ATT.filter(a=>a.id===id && counts(byId.get(id), a));
-  const doneOn = id => tries(id).filter(a=>a.date===day).sort((a,b)=>(b.pct??-1)-(a.pct??-1))[0] || null;
+  // BASA rounds: done = every recording in, whether or not the page has reported the visit yet
+  const basa = id => !!BASA && id===BasaRounds.ITEM;
+  const basaDone = () => BASA.total>0 && BASA.done>=BASA.total;
+  const doneOn = id => basa(id) ? (basaDone() ? { id, kind:'viewed', pct:null, date:day } : null) : tries(id).filter(a=>a.date===day).sort((a,b)=>(b.pct??-1)-(a.pct??-1))[0] || null;
   // Today: Dad's / Mom's picks, then the fixed daily ones, then mine — each page once.
   const today_ = [], seen = new Set();
   const put = it => { if(seen.has(it.id)) return; seen.add(it.id); today_.push({ ...it, a: doneOn(it.id) }); };
@@ -1132,7 +1150,7 @@ function library(){
     const it = libItem(b), done = tries(b.docId), vd = vocabDays(b), daily = DAILY_BOOKS.includes(b.book);
     if(daily || (vd && !vd.test)){
       // Taken off today on the parent page (撤回) → back in the Library, not in Today
-      if((vd ? day>=vd.from && day<=vd.to : weekday) && !WITHDRAWN.has(b.docId)) put({ ...it, fixed:true, daily });
+      if((vd ? day>=vd.from && day<=vd.to : weekday || basa(b.docId)) && !WITHDRAWN.has(b.docId)) put({ ...it, fixed:true, daily });
       else if(!vd) lib.push(it);                       // a weekday shelf can still be picked at the weekend, or after it was taken off today
       return;
     }
@@ -1201,6 +1219,7 @@ function viewToday(){
   const doneIds = new Set(), doneCards = [];
   L.today.filter(it=>it.a).forEach(it=>{ doneIds.add(it.id); doneCards.push({ subj:it.subj, h:card(it, it.a) }); });
   ATT.filter(a=>a.date===iso(today) && counts(L.byId.get(a.id), a)).forEach(a=>{
+    if(BASA && a.id===BasaRounds.ITEM) return;   // BASA rounds: L.today above already decided
     if(doneIds.has(a.id)) return; doneIds.add(a.id);
     const b = L.byId.get(a.id), it = b ? libItem(b) : { id:a.id, t:a.t, href:a.href, type:a.pct!=null?'quiz':'ref', subj:a.subj, book:'' };
     const best = ATT.filter(x=>x.id===a.id && x.date===a.date).sort((x,y)=>(y.pct??-1)-(x.pct??-1))[0];

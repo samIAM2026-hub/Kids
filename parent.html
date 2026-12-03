@@ -918,6 +918,7 @@
 <script src="JS/writing-kinds.js"></script>
 <script src="JS/plan-core.js?v=1112"></script>
 <script src="JS/fs-cache.js"></script>
+<script src="JS/basa-rounds.js"></script>
 <script>
 /* =====================================================================
    家长控制台
@@ -3639,7 +3640,9 @@ const REC_TAKES_BY_POEM = {
   'my-powers':                    1,  // Warren 的两篇长表演稿，一天整篇录一遍（Writing/BASA-Read-Aloud-Studio.html，2026-11-09）
   'zeus-kills-everyone':          1
 };
-const recTakes = pid => REC_TAKES_BY_POEM[pid] || REC_TAKES_DEFAULT;
+// Warren 演出前的 BASA 两轮（JS/basa-rounds.js，2026-12-02）：那几天三篇各 2 遍，太短的不算；别的日子照上面的表。
+const recInRounds = (pid, day) => !!BasaRounds.piece(pid) && BasaRounds.on(day);
+const recTakes = (pid, day) => recInRounds(pid, day) ? BasaRounds.ROUNDS : REC_TAKES_BY_POEM[pid] || REC_TAKES_DEFAULT;
 // 一条录音算哪一天：写的时候就存了 `day`；2026-09-21 之前的老行没有，退回按录的时刻算。
 const recDay = r => r.day || (r.createdAt ? iso(new Date(r.createdAt)) : '');
 const recLen = s => s ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : '—';
@@ -3649,12 +3652,30 @@ function recRow(r, old){
   const playing = !!RC.src[r.id], busy = RC.busy===r.id;
   return `<div class="recrow${old?' old':''}">
     <span class="tk">第 ${r.take} 遍</span>
-    <span class="meta">${r.createdAt?esc(hm(new Date(r.createdAt))):''} · ${recLen(r.secs)}${old?' · 重录前的':''}
+    <span class="meta">${r.createdAt?esc(hm(new Date(r.createdAt))):''} · ${recLen(r.secs)}${old?' · 重录前的':''}${recInRounds(r.poemId, recDay(r)) && !BasaRounds.ok(r) ? ' · 太短，不算':''}
       ${recFmt(r.mime)==='webm'?`<span class="chipst st-open" title="Chrome 录的，Safari 放不了；用 Chrome 打开这一页">webm</span>`:''}</span>
     ${playing ? `<audio controls preload="none" src="${RC.src[r.id]}"></audio>`
               : `<button class="btn2" data-play="${esc(r.id)}"${busy?' disabled':''}>${busy?'读取中…':'▶ 播放'}</button>`}
     <button class="btn2 del" data-delrec="${esc(r.id)}"${busy?' disabled':''}>删</button>
   </div>`;
+}
+
+// 演出前的两轮，一天一行，今天在最上面。和孩子那两页用同一个算法（JS/basa-rounds.js）。
+function basaBoard(){
+  const T0 = iso(today), left = BasaRounds.daysLeft(T0);
+  if((KV && KV!==BasaRounds.KID) || T0 < BasaRounds.FROM || left < 0) return '';
+  const rows = RC.list.filter(r=>r.kid===BasaRounds.KID);
+  let out = '';
+  for(let d = T0; d >= BasaRounds.FROM; d = shiftDay(d, -1)){
+    if(!BasaRounds.on(d)) continue;
+    const P = BasaRounds.progress(rows, d), full = P.done >= P.total;
+    out += `<div class="recday"><span class="d">${esc(dayName(d, d.slice(5)))} 周${wdOf(d)}</span>
+      <span class="n${full?' ok':''}">${P.done} / ${P.total} 段${full?' ✓':''}</span></div>`;
+    for(let n = 1; n <= BasaRounds.ROUNDS; n++) out += `<div class="recrow"><span class="tk">第 ${n} 轮</span><span class="meta">${
+      P.slots.filter(s=>s.round===n).map(s=>`${s.ok?'✓':'○'} ${esc(s.piece.title)}${s.row?` ${recLen(s.row.secs)}${s.ok?'':'（太短）'}`:''}`).join(' · ')}</span></div>`;
+  }
+  return `<div class="reccard"><div class="rechd"><b>🎭 Warren 演出前练习</b><span class="meta">${
+    left ? `离演出还有 ${left} 天（${BasaRounds.SHOW.slice(5)}）· 每天两轮，三篇各一遍，共 ${BasaRounds.PIECES.length*BasaRounds.ROUNDS} 段` : '今天演出'}</span></div>${out}</div>`;
 }
 
 function viewAudio(){
@@ -3676,6 +3697,7 @@ function viewAudio(){
   if(RC.err) return html + `<p class="empty" style="color:var(--red)">${esc(RC.err)}</p>`;
   if(!RC.list) return html + `<p class="empty">正在读录音…</p>`;
   const list = RC.list.filter(r=>!KV || r.kid===KV);
+  html += basaBoard();
   if(!list.length) return html + `<p class="empty">${KV?KID[KV].n:'两个孩子'}还没有录音。派一份录音页（BASA 朗读录音棚 / 中文课文朗读）给${KV?'':'他们'}，读完就出现在这里。</p>`;
 
   // 按孩子 → 诗 → 哪一天 → 第几遍。这是「每天读一遍」的作业，所以一天就是一次作业：
@@ -3689,16 +3711,16 @@ function viewAudio(){
     for(const pid of poems){
       const rows = mine.filter(r=>r.poemId===pid);          // RC.list 已经是新的在前
       const first = rows[0];
-      const need = recTakes(pid);                            // 这一篇一天该读几遍
       const days = [...new Set(rows.map(recDay).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
       const takesOf = d => [...new Set(rows.filter(r=>recDay(r)===d).map(r=>r.take))].sort((a,b)=>a-b);
-      const full = days.filter(d=>takesOf(d).length >= need).length;
+      const readOf = d => recInRounds(pid, d) ? takesOf(d).filter(t=>rows.some(r=>recDay(r)===d && r.take===t && BasaRounds.ok(r))).length : takesOf(d).length;
+      const full = days.filter(d=>readOf(d) >= recTakes(pid, d)).length;   // 一天该读几遍按篇、按那天算
 
       const dayBlock = d => {
         const dayRows = rows.filter(r=>recDay(r)===d), takes = takesOf(d);
-        const done = takes.length >= need;
+        const need = recTakes(pid, d), read = readOf(d), done = read >= need;
         let out = `<div class="recday"><span class="d">${esc(dayName(d, d.slice(5)))} 周${wdOf(d)}</span>
-          <span class="n${done?' ok':''}">${takes.length} / ${need} 遍${done?' ✓':''}</span></div>`;
+          <span class="n${done?' ok':''}">${read} / ${need} 遍${done?' ✓':''}</span></div>`;
         for(const t of takes){
           const same = dayRows.filter(r=>r.take===t);
           out += recRow(same[0], false);
@@ -3709,7 +3731,7 @@ function viewAudio(){
       };
 
       html += `<div class="reccard"><div class="rechd"><b>${esc(first.poemTitle||pid)}</b>
-        <span class="meta">${esc(first.poemAuthor||'')} · 读了 ${days.length} 天${full?` · ${full} 天读满 ${need} 遍`:''} · 共 ${rows.length} 条</span></div>`;
+        <span class="meta">${esc(first.poemAuthor||'')} · 读了 ${days.length} 天${full?` · ${full} 天读满`:''} · 共 ${rows.length} 条</span></div>`;
       days.slice(0, 3).forEach(d=>{ html += dayBlock(d); });
       const rest = days.slice(3);
       if(rest.length) html += `<details class="recdays"><summary>更早的 ${rest.length} 天</summary>

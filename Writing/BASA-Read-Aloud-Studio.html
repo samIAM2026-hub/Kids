@@ -124,6 +124,23 @@
   .tmore{font-family:inherit;font-size:13.5px;background:none;border:none;color:#8a5f18;text-decoration:underline;
          cursor:pointer;padding:6px 0 0}
 
+  /* Warren's two rounds before the show (JS/basa-rounds.js) */
+  .board .btop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .board .btop b{font-size:21px;color:#2f4a3a} .board .btop span{font-size:15px;color:#5b5346}
+  .board .track{height:13px;margin:10px 0 14px}
+  .board .fill{width:0}
+  .showday{background:#fff6e0;border:3px solid #c9973f;border-radius:14px;padding:11px 16px;margin-bottom:16px;
+           text-align:center;font-size:17px;color:#8a5f18;font-weight:bold}
+  .rounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+  .round{border:3px solid #e6dcc4;border-radius:14px;padding:12px 13px;background:#fffef9}
+  .round.now{border-color:#2f4a3a}
+  .round h3{font-size:17px;color:#2f4a3a} .round small{display:block;font-size:13.5px;color:#6b6156;margin-bottom:6px}
+  .slot{display:flex;align-items:center;gap:9px;width:100%;font-family:inherit;font-size:15px;text-align:left;color:#3b352c;
+        background:none;border:none;border-top:1px dashed #e6dcc4;padding:11px 2px;cursor:pointer;min-height:44px}
+  .slot .nm{flex:1} .slot .x{font-size:13.5px;color:#8a7f6d}
+  .slot.ok .ck{color:#3a7d44;font-weight:bold} .slot.short .x{color:#c0392b}
+  .slot.next .nm{font-weight:bold} .slot.next .x{background:#2f4a3a;color:#f5ecd9;border-radius:999px;padding:4px 12px}
+  .fix{margin-top:12px;font-size:14.5px;color:#4a4339} .fix .pk{font-size:14px;padding:6px 13px;margin:6px 5px 0 0}
   footer{text-align:center;margin-top:20px;font-size:14px}
   footer a{color:#5b4636}
   @media (max-width:430px){ .take .stat{margin-left:0;width:100%} }
@@ -142,6 +159,7 @@
   <div class="who" id="who">Checking who's signed in…</div>
 
   <div id="app" hidden>
+    <div id="board" hidden></div>
     <div class="picker" id="picker" hidden></div>
 
     <div class="sect">
@@ -182,6 +200,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="../JS/parent-view.js"></script>
+<script src="../JS/basa-rounds.js"></script>
 <script>
 /* ===== the poems ===== */
 /* A new BASA poem = one more entry here. Nothing else on this page changes.
@@ -229,7 +248,9 @@ const TAKES = 3, MAX_SECS = 150, BITRATE = 24000, MAX_B64 = 720000;
    records at, a long piece is also stopped by SIZE: once the audio reaches MAX_BYTES it stops and
    saves what it has, rather than recording a take that is too big to save. */
 const MAX_BYTES = 500000;   // + the last second flushed after stop → still under MAX_B64 (540,000 bytes)
-const takesOf = p => (p && p.takes) || TAKES;
+/* Warren's two rounds before the show: each piece has 2 takes (= round 1, round 2) while that is on. */
+const inRounds = p => !!p && p.kid === BasaRounds.KID && BasaRounds.on(todayYmd()) && !!BasaRounds.piece(p.id);
+const takesOf = p => inRounds(p) ? BasaRounds.ROUNDS : (p && p.takes) || TAKES;
 const maxSecsOf = p => (p && p.maxSecs) || MAX_SECS;
 const bitrateOf = p => (p && p.bitrate) || BITRATE;
 
@@ -289,7 +310,16 @@ function paintPoem(){
   $('ptips').innerHTML = '<b>Before you press record</b><ul>' + POEM.tips.map(t=>`<li>${t}</li>`).join('') + '</ul>';
   const T = takesOf(POEM), thing = POEM.what || 'poem';
   $('pkind').textContent = `Today's ${thing}`;
-  if(T === 1){
+  if(inRounds(POEM)){
+    const min = BasaRounds.piece(POEM.id).min;
+    $('hsub').textContent = 'Two rounds a day until the show. All three pieces in each round.';
+    $('allgoodtxt').innerHTML = `Both rounds of <b>${esc(POEM.title)}</b> are done for today.`;
+    $('how').innerHTML = `<b>How it works.</b> Round 1 after school, with your sheet. Listen back and pick one thing to fix.
+      Round 2 after dinner, looking up as much as you can. Perform the <b>whole ${thing}</b> each time.
+      A recording of this one counts from ${mmss(min)} on; a shorter one is saved but doesn't count.
+      If one goes wrong, just record it again. The clock stops by itself at ${mmss(maxSecsOf(POEM))}.<br>
+      Need help with a piece? <a href="BASA-Three-Pieces-Rehearsal.html${PV_ON ? '?preview=1' : ''}">Open the rehearsal coach</a>`;
+  } else if(T === 1){
     $('hsub').textContent = 'One whole run-through. Record it, then listen back.';
     $('allgoodtxt').innerHTML = `That's <b>today's</b> run-through saved. Your parents can listen to it on their page.
       Come back tomorrow and do it again.`;
@@ -309,18 +339,67 @@ function paintPoem(){
   }
 }
 
-function savedCount(){ return SLOT.filter(s=>s && s.state==='saved').length; }
+/* In rounds a take counts only if it is long enough (JS/basa-rounds.js), whatever the slot says. */
+const roundRow = n => BasaRounds.best(MINE, todayYmd(), POEM.id, n);
+const roundOk = n => { const r = roundRow(n); return !!r && BasaRounds.ok(r); };
+function savedCount(){ return SLOT.filter((s,i)=> inRounds(POEM) ? roundOk(i+1) : s && s.state==='saved').length; }
+
+/* ---------- today's board (rounds) ---------- */
+const ROUND_HINT = ['', 'After school, with your sheet', 'After dinner, look up more and fix one thing'];
+const FIXES = { 'when-great-trees-fall':['Slower','Longer pauses','Softer ending','Clearer words'],
+  'my-powers':['Straight face','Longer pauses','Louder','Slower ending'],
+  'zeus-kills-everyone':['Six different voices','Louder capitals','Slower','Clearer names'] };
+const fixKey = () => `basa.fix.${ME.key}.${todayYmd()}.${POEM.id}`;
+const getFix = () => { try { return localStorage.getItem(fixKey()) || ''; } catch(e){ return ''; } };
+function paintBoard(){
+  const box = $('board'), day = todayYmd();
+  const left = ME.key === BasaRounds.KID ? BasaRounds.daysLeft(day) : -1;
+  box.hidden = left < 0 || (left > 0 && !BasaRounds.on(day));
+  if(box.hidden) return;
+  if(left === 0){
+    box.innerHTML = `<div class="showday">🎭 Show day! One calm run-through is enough. Have fun up there.</div>`; return; }
+  const P = BasaRounds.progress(ROWS || MINE, day), next = P.slots.find(s=>!s.ok);
+  const showName = new Date(BasaRounds.SHOW+'T12:00:00').toLocaleDateString('en-US',{ weekday:'long', month:'long', day:'numeric' });
+  const rounds = Array.from({ length:BasaRounds.ROUNDS }, (_,i)=>i+1);
+  box.innerHTML = `<div class="showday">🎭 ${left} day${left===1?'':'s'} to the show · ${esc(showName)}</div>
+    <div class="sect board"><div class="btop"><b>Today's BASA</b><span>${P.done} of ${P.total} done</span></div>
+    <div class="track"><div class="fill" style="width:${P.done/P.total*100}%"></div></div>
+    <div class="rounds">${rounds.map(n=>`<div class="round${next && next.round===n ? ' now' : ''}"><h3>Round ${n}</h3><small>${ROUND_HINT[n]}</small>
+      ${P.slots.filter(s=>s.round===n).map(s=>`<button class="slot${s.ok?' ok':s.row?' short':''}${s===next?' next':''}" data-piece="${esc(s.piece.id)}" data-round="${n}">
+        <span class="ck">${s.ok?'✓':'○'}</span><span class="nm">${esc(s.piece.title)}</span>
+        <span class="x">${s.ok ? mmss(s.row.secs||0) : s.row ? `${mmss(s.row.secs||0)} · too short` : s===next ? (PV_ON?'Next':'Record') : ''}</span></button>`).join('')}
+    </div>`).join('')}</div>
+    ${next ? '' : `<div class="allgood" style="margin:14px 0 0"><span class="big">🌟</span>Both rounds done. See you tomorrow!</div>`}</div>`;
+  box.querySelectorAll('[data-piece]').forEach(b=>b.addEventListener('click',()=>{
+    const p = POEMS.find(x=>x.id === b.dataset.piece);
+    if(p !== POEM) choosePoem(p);
+    if(p === POEM){ const el = $('takes').children[+b.dataset.round - 1]; if(el) el.scrollIntoView({ behavior:'smooth', block:'center' }); }
+  }));
+}
+/* After round 1: what to fix in round 2. Kept on this device for today only; not needed to finish. */
+function fixHTML(n){
+  if(PV_ON || !inRounds(POEM) || !roundOk(1)) return '';
+  const cur = getFix();
+  if(n === 1) return `<div class="fix">Listen back. <b>One thing to fix in round 2:</b><br>${FIXES[POEM.id].map(f=>
+    `<button class="pk${f===cur?' on':''}" data-fix="${esc(f)}">${esc(f)}</button>`).join('')}</div>`;
+  return cur ? `<div class="fix">🎯 Fix this time: <b>${esc(cur)}</b></div>` : '';
+}
 
 function paint(){
-  const done = savedCount(), T = takesOf(POEM);
+  const done = savedCount(), T = takesOf(POEM), R = inRounds(POEM);
+  paintBoard();
   $('count').textContent = `${done} / ${T}`;
   $('fill').style.width = (done/T*100) + '%';
   $('allgood').hidden = done < T;
 
   $('takes').innerHTML = SLOT.map((s, i)=>{
     const n = i + 1, live = RECORDING === n;
-    const cls = live ? ' rec' : s.state === 'saved' ? ' done' : '';
+    const old = R && s.state === 'saved' && !roundRow(n);       // listening to an earlier day's, nothing today yet
+    const short = R && s.state === 'saved' && !old && !roundOk(n);      // saved, but not long enough to count
+    const cls = live ? ' rec' : s.state === 'saved' && !short && !old ? ' done' : '';
     const stat = live ? '<span class="stat bad">● recording</span>'
+      : old ? '<span class="stat">from an earlier day</span>'
+      : short ? `<span class="stat bad">too short to count${s.secs?` · ${mmss(s.secs)}`:''}</span>`
       : s.state === 'saved'   ? `<span class="stat ok">✓ saved${s.secs?` · ${mmss(s.secs)}`:''}</span>`
       : s.state === 'saving'  ? '<span class="stat">saving…</span>'
       : s.state === 'failed'  ? `<span class="stat bad">not saved</span>`
@@ -336,12 +415,14 @@ function paint(){
     } else {
       const canRec = !RECORDING;
       body = `<div class="row">
-        ${PV_ON ? '' : `<button class="btn" data-rec="${n}"${canRec?'':' disabled'}>${s.state==='empty' ? '⏺ Record take '+n : '⟳ Record again'}</button>`}
+        ${PV_ON ? '' : `<button class="btn" data-rec="${n}"${canRec?'':' disabled'}>${s.state==='empty' || old ? '⏺ Record '+(R?'round ':'take ')+n : '⟳ Record again'}</button>`}
         ${s.url ? `<button class="btn ghost" data-dl="${n}">⤓ Save to this device</button>` : ''}
         ${s.state==='failed' ? `<button class="btn ghost" data-retry="${n}">↻ Try saving again</button>` : ''}
       </div>`;
       if(s.url) body += `<audio controls preload="metadata" src="${s.url}"></audio>`;
       if(s.err) body += `<div class="hist" style="color:#c0392b">${esc(s.err)}</div>`;
+      if(short) body += `<div class="hist">The whole ${esc(POEM.what||'poem')} takes longer than that. Record it again, at least ${mmss(BasaRounds.piece(POEM.id).min)}.</div>`;
+      body += R ? fixHTML(n) : '';
       if(s.note && s.state !== 'failed') body += `<div class="hist">${esc(s.note)}</div>`;
       const td = todayYmd();
       const mine = MINE.filter(r=>r.take===n);
@@ -355,13 +436,15 @@ function paint(){
       }
     }
     return `<div class="take${cls}"><div class="top"><span class="n">${n}</span>
-      <span class="lbl">Take ${n}</span>${stat}</div>${body}</div>`;
+      <span class="lbl">${R?'Round':'Take'} ${n}</span>${stat}</div>${body}</div>`;
   }).join('');
 
   $('takes').querySelectorAll('[data-rec]').forEach(b=>b.addEventListener('click',()=>start(+b.dataset.rec)));
   $('takes').querySelectorAll('[data-stop]').forEach(b=>b.addEventListener('click',()=>stop()));
   $('takes').querySelectorAll('[data-dl]').forEach(b=>b.addEventListener('click',()=>download(+b.dataset.dl)));
   $('takes').querySelectorAll('[data-retry]').forEach(b=>b.addEventListener('click',()=>save(+b.dataset.retry)));
+  $('takes').querySelectorAll('[data-fix]').forEach(b=>b.addEventListener('click',()=>{
+    try { localStorage.setItem(fixKey(), getFix() === b.dataset.fix ? '' : b.dataset.fix); } catch(e){} paint(); }));
   $('takes').querySelectorAll('[data-play]').forEach(b=>b.addEventListener('click',()=>playSaved(+b.dataset.play)));
   paintTimes();
 }
@@ -406,7 +489,7 @@ function paintTimes(){
     </div>
     <ul class="tlist">${shown.map(r=>`<li${runs.length>1 && r===best?' class="best"':''}>
       <span class="d">${esc(dayName(r))}</span><span class="k">${r.createdAt?esc(new Date(r.createdAt)
-        .toLocaleTimeString('en-US',{ hour:'numeric', minute:'2-digit' })):''}${takesOf(POEM)>1?` · take ${r.take}`:''}</span>
+        .toLocaleTimeString('en-US',{ hour:'numeric', minute:'2-digit' })):''}${takesOf(POEM)>1?` · ${inRounds(POEM) && BasaRounds.on(dayOf(r)) ? 'round' : 'take'} ${r.take}`:''}</span>
       <span class="s">${mmss(r.secs)}</span></li>`).join('')}</ul>
     ${runs.length > 8 ? `<button class="tmore" id="tmore">${TIMES_ALL ? 'Show fewer' : `Show all ${runs.length}`}</button>` : ''}
     <div class="hist">Quicker isn't always better. If your time stays about the same from day to day, you know the piece well.
@@ -538,7 +621,7 @@ async function save(n){
     batch.set(db.collection('recordingAudio').doc(id), { kidId: ME.uid, audio });
     await batch.commit();
     s.state = 'saved';
-    const row = { id, take:n, secs:s.secs, poemId:poem.id, mime:s.blob.type || 'audio/webm',
+    const row = { id, take:n, secs:s.secs, bytes:s.blob.size, poemId:poem.id, mime:s.blob.type || 'audio/webm',
                   createdAt:Date.now(), day:ymd(new Date()) };
     if(ROWS) ROWS.push(row);
     if(POEM === poem) MINE.unshift(row);
@@ -566,7 +649,7 @@ function download(n){
 async function playSaved(n){
   const mine = MINE.filter(x=>x.take===n);
   const td = todayYmd();
-  const r = mine.find(x=>dayOf(x) === td) || mine[0];   // today's first, else the newest there is
+  const r = (inRounds(POEM) && roundRow(n)) || mine.find(x=>dayOf(x) === td) || mine[0];   // today's first, else the newest there is
   if(!r) return;
   const s = SLOT[n-1], poem = POEM;
   s.err = ''; s.state = 'saved'; paint();
@@ -603,7 +686,7 @@ async function loadMine(){
   // Earlier days stay in MINE so she (and the parent page) can still play them back.
   const td = todayYmd();
   MINE.forEach(r=>{ if(dayOf(r) !== td) return;
-    const s = SLOT[r.take-1]; if(s && s.state==='empty'){ s.state = 'saved'; s.secs = r.secs||0; } });
+    const s = SLOT[r.take-1]; if(s && s.state==='empty'){ s.state = 'saved'; s.secs = ((inRounds(POEM) && roundRow(r.take)) || r).secs||0; } });
 }
 
 function choosePoem(p){
@@ -614,7 +697,7 @@ function choosePoem(p){
   POEM = p;
   freshSlots(); paint(); paintPoem();
   $('picker').querySelectorAll('.pk').forEach(b=>b.classList.toggle('on', b.dataset.p === p.id));
-  loadMine().then(paint);
+  return loadMine().then(paint);
 }
 
 if(PV_ON){
@@ -654,13 +737,19 @@ function openFor(key){
 
   const mine = POEMS.filter(p=>p.kid === ME.key);
   const list = mine.length ? mine : POEMS;
-  if(list.length > 1){
+  if(list.length > 1 && !inRounds(list[0])){   // in rounds the board picks the piece
     $('picker').hidden = false;
     $('picker').innerHTML = list.map(p=>`<button class="pk" data-p="${esc(p.id)}">${esc(p.title)}</button>`).join('');
     $('picker').querySelectorAll('.pk').forEach(b=>b.addEventListener('click',()=>
       choosePoem(list.find(p=>p.id === b.dataset.p))));
   }
-  choosePoem(list[0]);
+  const ready = choosePoem(list[0]);
+  // In rounds, open on the first one still to do (not while something is already being recorded).
+  if(inRounds(list[0]) && ready) ready.then(()=>{
+    const next = BasaRounds.progress(ROWS || [], todayYmd()).slots.find(x=>!x.ok);
+    const p = next && POEMS.find(x=>x.id === next.piece.id);
+    if(p && p !== POEM && !RECORDING && !SLOT.some(x=>x && x.blob)) choosePoem(p);
+  });
 }
 
 // Leaving mid-recording would lose the take; stop it cleanly instead.
