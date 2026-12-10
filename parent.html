@@ -101,6 +101,9 @@
   .dlist .dli .nm a{color:inherit;text-decoration:none}
   .dlist .dli .nm a:hover{text-decoration:underline}
   .dlist .dln{font-size:13px;color:var(--mute)}
+  .dlist.lockbox{border-color:var(--red)}
+  .dlist.lockbox .dlh{color:var(--red);font-weight:600}
+  .dlist .lkw{display:block;font-size:11.5px;color:var(--mute)}
   .dmin{font-size:32px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;line-height:1.2}
   .dmin small{font-size:15px;color:var(--mute);font-weight:400}
   .dbar{height:8px;border-radius:4px;background:var(--line);margin:8px 0 14px;overflow:hidden}
@@ -1168,7 +1171,39 @@ function toAtt(doc){
              return { still: st, activeSecs: st && st.how==='q' ? Math.max(0, base - st.secs) : raw };
            })(),
            focus: a.focus || null, qTimes: a.qTimes || [],
-           demo: a._demo===true, ref: doc.ref };   // _demo: preview data from demo-data.mjs
+           demo: a._demo===true, ref: doc.ref,   // _demo: preview data from demo-data.mjs
+           // 切走锁定（quiz-report.js，2026-12-10）：孩子没交卷就离开了页面，自动按当时答的交卷；open = 还没解锁
+           locked: a.locked ? { at: a.locked.at||null, how: a.locked.how||'left', answered: a.locked.answered||0, open: !a.locked.unlockedAt } : null };
+}
+
+/* ===================== 切走锁定（HOMEWORK-SYSTEM.md 2026-12-10） ===================== */
+// 孩子打开有分数的做题页，没交卷就切走（别的 App、别的标签、回主屏幕、锁屏，超过 2 秒）或关掉页面 → quiz-report.js 按当时答的交卷，
+// 记录上带 locked，那一页对这个孩子锁住。这里列出还锁着的，点「解锁」写 locked.unlockedAt，孩子就能重做（锁住那次的成绩照旧留着）。
+const openLocks = k => { const seen = new Set();
+  return ATT.filter(a=>a.kid===k && a.locked && a.locked.open && !seen.has(a.id) && seen.add(a.id)); };   // ATT 新的在前：每份一条
+function lockBox(k){
+  const list = openLocks(k);
+  if(!list.length) return '';
+  return `<div class="dlist lockbox"><div class="dlh">🔒 切走锁定 · ${list.length} 份 · 孩子打不开，解锁后可以重做</div>${list.map(a=>{
+    const sc = a.pct!=null ? `<span class="chipst st-low">${a.pct}%</span>` : '<span class="chipst st-low">没分数</span>';
+    const why = a.how==='closed' ? '关了 / 离开页面' : '切到别处';
+    return `<div class="dli"><span>🔒</span><span class="nm">${esc(a.t)}<span class="lkw">${a.at?stamp(a.at)+' · ':''}${why}${a.locked.answered?` · 答了 ${a.locked.answered} 题`:''}</span></span>${sc}<button class="mini" data-unlock="${esc(a.aid)}">解锁</button></div>`;
+  }).join('')}</div>`;
+}
+async function unlockAtt(aid, b){
+  const a = ATT.find(x=>x.aid===aid);
+  if(!a || !confirm(`解锁「${a.t}」？\n${KID[a.kid].n} 就可以重新做这一份。锁住那次的成绩照旧留着。`)) return;
+  b.disabled = true;
+  const all = ATT.filter(x=>x.kid===a.kid && x.id===a.id && x.locked && x.locked.open);   // 同一份锁了不止一次（两台设备）：一起解
+  try {
+    const batch = db.batch(), at = firebase.firestore.FieldValue.serverTimestamp();
+    all.forEach(x=>batch.update(db.collection('attempts').doc(x.aid), { 'locked.unlockedAt': at }));
+    await batch.commit();
+    all.forEach(x=>{ x.locked.open = false;
+      FsCache.patch('pc1.att', x.aid, { locked: { at: x.locked.at, how: x.locked.how, answered: x.locked.answered, unlockedAt: Date.now() } }); });
+    toast(`已解锁：${KID[a.kid].n} 可以重做「${a.t}」了`);
+    render();
+  } catch(e){ b.disabled = false; toast('解锁失败：' + (e.code||e.message), true); }
 }
 
 async function loadDay(d){
@@ -1933,9 +1968,10 @@ function viewToday(){
       list.length ? list.map(it=>{ const r = doneOf(it);
         const chip = !r ? '<span class="chipst st-open">还没做</span>'
           : r.scored ? `<span class="chipst ${r.last.pct>=PASS?'st-done':'st-low'}">${r.last.pct}%</span>` : '<span class="chipst st-done">✓ 做完</span>';
-        return `<div class="dli"><span>${esc(it.ic||'📄')}</span><span class="nm">${openLink(it.href, esc(bookTitle(it.t, it.subj, it.book)))}</span>${chip}</div>`; }).join('')
+        const lk = r && r.tries.some(a=>a.locked) ? '<span class="chipst st-low" title="这天有一次是切走锁定交的卷">🔒 切走</span>' : '';
+        return `<div class="dli"><span>${esc(it.ic||'📄')}</span><span class="nm">${openLink(it.href, esc(bookTitle(it.t, it.subj, it.book)))}</span>${lk}${chip}</div>`; }).join('')
       : `<div class="dln">没有派作业${isToday?'，孩子从 To do 里自己挑':''}</div>`}</div>`;
-    html += dayCard(k, day, leftTxt, nTodo, assignedHtml) + `<details class="dmore" data-kc="today2.${k}"${kidOpen('today2', k)}><summary>${
+    html += dayCard(k, day, leftTxt, nTodo, lockBox(k) + assignedHtml) + `<details class="dmore" data-kc="today2.${k}"${kidOpen('today2', k)}><summary>${
         list.length ? (done.length<list.length ? `还没做 ${list.length-done.length} 份 · 约 ${estSumTxt(list.filter(it=>!doneOf(it)), k)}` : `派的 ${list.length} 份都做完了`)
           : papers.length ? `做了 ${papers.length} 份` : '还没交卷 · 孩子从 To do 里自己挑'}<span class="go"></span></summary>`
       + (papers.length || U_ALL(k, day).length ? fold(k+'|sum', `📋 ${dayName(day,'这天')}的总结 <span class="gs">做了 ${papers.length} 份 · 交卷 ${S.nAtt} 次</span>`,
@@ -4348,6 +4384,7 @@ function render(){
       if(m !== cur) setPlan(k, { mins: m, on: true }, b);
     }));
     viewEl.querySelectorAll('[data-tsel]').forEach(c=>c.addEventListener('change',()=>{ c.checked ? TSEL.add(c.dataset.tsel) : TSEL.delete(c.dataset.tsel); render(); }));
+    viewEl.querySelectorAll('[data-unlock]').forEach(b=>b.addEventListener('click',()=>unlockAtt(b.dataset.unlock, b)));
     viewEl.querySelectorAll('[data-bulkall]').forEach(b=>b.addEventListener('click',()=>{ const k = b.dataset.bulkall;
       ASSIGN[k].filter(it=>!dayResult(k, it.id, TD)).forEach(it=>TSEL.add(k+'|'+it.id)); render(); }));
     viewEl.querySelectorAll('[data-bulkclear]').forEach(b=>b.addEventListener('click',()=>{ const k = b.dataset.bulkclear;

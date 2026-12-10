@@ -92,6 +92,16 @@
     return out(docs);
   }
 
+  // One cached attempt changed after it was sent (a parent unlocking a leave lock, quiz-report.js): newer-only
+  // reads never see an update, so put the new fields into the copy and into this device's sent list.
+  function patch(key, id, fields) {
+    const put = list => (list || []).map(d => d.id === id ? { ...d, data: { ...d.data, ...enc(fields) } } : d);
+    const c = load(key);
+    if (c && c.docs) save(key, { ...c, docs: put(c.docs) });
+    const s = load(SENT_KEY);
+    if (s) save(SENT_KEY, put(s));
+  }
+
   // Forget the copies (the parent's 刷新 button, sign-out): the next read is a full one.
   function clear(prefix) {
     try { Object.keys(localStorage).filter(k => k.startsWith(prefix)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
@@ -99,5 +109,5 @@
   // Tell every device the bank changed (a parent write; check-bank.mjs does the same with the Admin SDK).
   const bumpBank = db => db.doc('meta/bank').set({ v: Date.now() }, { merge: true }).catch(e => console.warn('[fs-cache] bump', e.code || e));
 
-  root.FsCache = { bank, attempts, byDay, clear, bumpBank, addSent, sent };
+  root.FsCache = { bank, attempts, byDay, clear, bumpBank, addSent, sent, patch };
 })(this);

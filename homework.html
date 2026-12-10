@@ -149,6 +149,7 @@
   h3.group .gn{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;color:var(--mute)}
   .status{font-size:15px;margin-top:6px;font-weight:600}
   .status.ok{color:var(--green)} .status.low{color:var(--red)}
+  .status.lock{color:var(--red)} .go.lock{background:var(--redbg);color:var(--red);border:2px solid var(--red);cursor:default}
   .go{flex:0 0 auto;text-decoration:none;font-weight:600;font-size:17px;border-radius:14px;padding:12px 20px;
       background:var(--acc);color:#fff;white-space:nowrap}
   .go.again{background:var(--paper);color:var(--acc);border:2px solid var(--acc)}
@@ -652,8 +653,17 @@ async function load(){
              lab: WK_LAB(a.itemId), review: isReviewRead(a.itemId),
              got: a.total ? [a.score||0, a.total]
                : !HANDIN_IDS.has(a.itemId) && a.practice && typeof a.practice.firstTry==='number' && a.practice.items ? [a.practice.firstTry, a.practice.items] : null,
-             demo: a._demo===true };
+             demo: a._demo===true,
+             // Leave lock (quiz-report.js, 2026-12-10): handed in because he left the page; open until Dad unlocks it.
+             aid: d.id, locked: a.locked ? { open: !a.locked.unlockedAt } : null };
   }).sort((a,b)=>(b.when||0)-(a.when||0));
+  // Dad's unlock is an update to that attempt, which this device's copy (fs-cache) never sees: ask about each open one.
+  await Promise.all(ATT.filter(a=>a.locked && a.locked.open).map(a=>db.collection('attempts').doc(a.aid).get().then(d=>{
+    const l = d.exists ? d.data().locked : null;
+    if(l && !l.unlockedAt) return;
+    a.locked.open = false;
+    FsCache.patch(`kc1.att.${ME.uid}`, a.aid, { locked: { ...(l||{}), unlockedAt: (l && l.unlockedAt) || Date.now() } });
+  }).catch(e=>console.warn('[lock]', e.code||e))));
   // Carry-over: what an earlier day left undone shows up today, marked "From Fri". Dad's page moves
   // it into today for real when it opens — this only makes sure the kid sees it before that happens.
   const left = carriedIn(days.docs.map(d=>({ date:d.id, items:(d.data()||{}).items||[] })), todayDoc, prof.carry);
@@ -758,6 +768,12 @@ function card(it, a, x = {}){
   }
   if(x.lib) btn = x.inToday ? `<span class="go in">✓ In Today</span>` : `<button class="go again" data-add="${esc(it.id)}">＋ Today</button>`;
   if(x.unpick) btn += `<button class="unpick" data-unpick="${esc(it.id)}" title="Take it off Today" aria-label="Take it off Today">✕</button>`;
+  // Leave lock: he left the page before handing it in, so it's shut until Dad or Mom unlocks it (parent.html).
+  const lk = ATT.find(y=>y.id===it.id && y.locked && y.locked.open);
+  if(lk){
+    status = `<div class="status lock">🔒 Locked — you left the page${lk.pct!=null?` · ${lk.pct}%`:''}</div>`;
+    btn = `<span class="go lock">🔒 Ask Dad to unlock</span>`;
+  }
   // Parent mode: the kid's own buttons that write as the kid give way to the parent's, gold and marked 🔑
   if(PARENT){
     if(x.lib) btn = (x.inToday ? `<span class="go in">✓ In Today</span>` : `<button class="go pbtn" data-passign="${esc(it.id)}">🔑 放进今天</button>`)

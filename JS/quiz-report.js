@@ -247,7 +247,9 @@
         wrap('showResult', null, function () {
           submit({ score: peek('score'), total: self.list().length, wrong: wrongList() });
         });
-      }
+      },
+      // Left the page mid-way (leave lock, below): the score so far, out of every question.
+      partial: function () { return { score: peek('score') || 0, total: this.list().length, wrong: wrongList() }; }
     },
     {
       // All questions on one page: pick(i, j) … finishQuiz(). Globals QUIZ[], picks[], locked. (Math.)
@@ -275,6 +277,17 @@
           submit({ score: score, total: quiz.length, wrong: wrongList(),
                    writing: writing && typeof writing === 'object' ? writing : null });
         });
+      },
+      partial: function () {
+        var quiz = peek('QUIZ'), picks = peek('picks') || [], score = 0;
+        quiz.forEach(function (it, i) {
+          var v = picks[i];
+          if (v == null || v === -1 || v === '') return;      // blank: counts wrong, but isn't listed as a wrong pick
+          var ok = v === it.answer;
+          if (ok) score++;
+          (session.q[i + 1] || (session.q[i + 1] = { q: i + 1, secs: 0, awaySecs: 0 })).correct = ok;
+        });
+        return { score: score, total: quiz.length, wrong: wrongList() };
       }
     },
     {
@@ -316,6 +329,18 @@
           });
           submit({ score: score, total: data.count || data.items.length, wrong: wrongList() });
         });
+      },
+      partial: function () {
+        var data = peek('DATA'), answers = peek('answers') || {}, score = 0;
+        data.items.filter(function (x) { return x.type !== 'passage'; }).forEach(function (it) {
+          if (answers[it.n] == null) return;
+          var ok = answers[it.n] === it.ans;
+          if (ok) score++;
+          var r = session.q[it.n] || (session.q[it.n] = { q: it.n, secs: 0, awaySecs: 0 });
+          r.correct = ok;
+          if (typeof answers[it.n] === 'number') r.picked = answers[it.n];
+        });
+        return { score: score, total: data.count || data.items.length, wrong: wrongList() };
       }
     },
     {
@@ -352,6 +377,16 @@
             writing: writing && typeof writing === 'object' ? writing : null
           });
         });
+      },
+      // Mid-round: right-first-go so far, out of the round's items. On the menu (no round going): 0, no items.
+      partial: function () {
+        if (!session.started) return { kind: 'practice', practice: { round: '', firstTry: 0, items: null } };
+        var rounds = peek('ROUNDS'), r = rounds && rounds[peek('round')];
+        var first = peek('firstTryOK'), items = peek('total'), lvl = peek('currentLvl');
+        if (typeof first !== 'number') first = peek('solvedFirst');
+        if (typeof items !== 'number') items = r && r.items ? r.items.length : null;
+        return { kind: 'practice', practice: { round: r ? r.name || '' : typeof lvl === 'string' ? lvl : '',
+                                               firstTry: typeof first === 'number' ? first : 0, items: items } };
       }
     }
   ];
@@ -453,7 +488,8 @@
         '<span class="kb-go kb-out" role="button" tabindex="0">Not you?</span>' +
         '<span class="kb-go kb-hide" role="button" tabindex="0" aria-label="Hide">−</span>';
       badgeEl.querySelector('.kb-out').onclick = function () {
-        if (!confirm('Sign out ' + kid.n + ' and go to the sign-in page?')) return;
+        lockOff = true;   // signing out is not leaving the paper (leave lock, below)
+        if (!confirm('Sign out ' + kid.n + ' and go to the sign-in page?')) { lockOff = false; return; }
         auth.signOut().then(function () { location.href = home; });
       };
       badgeSmall(false);
@@ -471,7 +507,9 @@
     if (signedInKid(auth) && idleAtLoad) auth.signOut();
     auth.onAuthStateChanged(function (user) {
       badge(user && !user.isAnonymous ? user : null, auth);
+      kidUid = user && !user.isAnonymous ? user.uid : null;
       if (user && !user.isAnonymous) flush();
+      lockSignedIn(fb.db);
     });
     ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(function (ev) {
       window.addEventListener(ev, function () { if (signedInKid(auth)) touch(); }, { capture: true, passive: true });
@@ -500,6 +538,9 @@
   function submit(result) {
     if (session.sent) return;
     session.sent = true;
+    enqueue(buildRec(result));
+  }
+  function buildRec(result) {
     var t = now(), s = session;
     var away = s.away.slice();
     if (s.awayFrom != null) away.push({ from: s.awayFrom, to: t });
@@ -544,8 +585,7 @@
     };
     if (result.practice) rec.practice = result.practice;
     if (result.writing) rec.writing = result.writing;
-
-    enqueue(rec);
+    return rec;
   }
 
   // Stamp the kid who is signed in at the moment of submitting (not when the page opened —
@@ -706,7 +746,8 @@
       var user = signedInKid(fb.auth);
       if (!user) return;
       // Only the kid signed in now sends their own records (the rules would refuse anything else).
-      var mine = readQueue().filter(function (r) { return r.kidId === user.uid; });
+      // A leave lock waiting out its LOCK_GRACE_MS (holdUntil) isn't sent yet: the kid may still come straight back.
+      var mine = readQueue().filter(function (r) { return r.kidId === user.uid && !(r.holdUntil > now()); });
       return mine.reduce(function (p, r) {
         return p.then(function () {
           var ref = fb.db.collection('attempts').doc(r.localId);
@@ -714,7 +755,7 @@
             startedAt: firebase.firestore.Timestamp.fromMillis(r.startedAtMs),
             submittedAt: firebase.firestore.Timestamp.fromMillis(r.submittedAtMs)
           });
-          delete data.localId; delete data.startedAtMs; delete data.submittedAtMs; delete data.writing;
+          delete data.localId; delete data.startedAtMs; delete data.submittedAtMs; delete data.writing; delete data.holdUntil;
           return createOnce(ref, data).then(function () {
             keepSent(r.localId, Object.assign({}, data, { startedAt: { __ts: r.startedAtMs }, submittedAt: { __ts: r.submittedAtMs } }));
             // The attempt is in: tell the parent page (it re-reads attempts when a progress doc turns done).
@@ -754,6 +795,230 @@
     rec.localId = now().toString(36) + Math.random().toString(36).slice(2, 10);
     rec.reportVersion = 2;
     enqueue(rec);
+  }
+
+  /* ---------- leave lock (HOMEWORK-SYSTEM.md 2026-12-10 · 切走锁定) ----------
+     Sam: 「只要孩子打开做题界面，孩子不能切走到别的界面，如果切走，马上就会锁定，之后该题也不能做了」.
+     On a graded page (an adapter matched; not Writing/ — essays, speeches, the BASA studio), with a kid signed in
+     and the paper not handed in yet, leaving it for LOCK_GRACE_MS or more (another app or tab, the home screen,
+     the screen locking, split view) or closing / leaving it locks it:
+       · what was answered is handed in as it stands — blanks count wrong (the total is every question) — as an
+         ordinary attempt that also carries locked: { at, how: 'left'|'closed', answered }
+       · the page shows a lock screen, now and every time this kid opens it again, until a parent unlocks it
+         on parent.html (writes locked.unlockedAt on that attempt).
+     A page can't stop the kid leaving, only see it; iPad Guided Access is what stops it.
+     Not leaving: the page's own alert / confirm, the microphone permission prompt, "Not you?" (sign out). */
+  var LOCK_GRACE_MS = 2000;
+  var LOCK_KEY = 'quizReport.locks.v1';     // this device's locks: { 'uid|itemId': { id: attempt localId, info } }
+  var lockOn = !!adapter && dir !== 'Writing';
+  var kidUid = null;                        // set on sign-in: pagehide can't wait for a promise
+  var lockShown = false, lockLeftAt = null, lockPend = null, lockTimer = 0, lockQuiet = 0, lockAsking = 0, lockOff = false;
+  var lockEl = null, lockNote = null, lockChecked = '', lockEarly = false;
+
+  function readLocks() { try { return JSON.parse(localStorage.getItem(LOCK_KEY)) || {}; } catch (e) { return {}; } }
+  function setLockMark(uid, id, info) {
+    var all = readLocks(); all[uid + '|' + itemId] = { id: id, info: info, at: now() };
+    try { localStorage.setItem(LOCK_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  function clearLockMark(uid) {
+    var all = readLocks(); delete all[uid + '|' + itemId];
+    try { localStorage.setItem(LOCK_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  function lockArmed() {
+    return lockOn && !!kidUid && !lockShown && !lockOff && !session.sent && !lockAsking && now() >= lockQuiet;
+  }
+  function lockInfo(r) { return { score: r.score, total: r.total, pct: r.pct, practice: r.practice || null }; }
+
+  // Hand in what's there, as this kid, straight into the queue (no promise: this may run in pagehide).
+  // hold: wait out LOCK_GRACE_MS before it may be sent — coming straight back takes it out again.
+  function lockMake(how, hold) {
+    var res;
+    try { res = adapter.partial ? adapter.partial() : {}; } catch (e) { res = {}; }
+    session.sent = true;
+    var rec = buildRec(res || {});
+    rec.kidId = kidUid;
+    rec.locked = { at: lockLeftAt || now(), how: how, answered: Object.keys(session.q).length };
+    if (hold) rec.holdUntil = rec.locked.at + LOCK_GRACE_MS;   // past this it's a real leave, even if this page never wakes
+    var q = readQueue(); q.push(rec); writeQueue(q);
+    setLockMark(kidUid, rec.localId, lockInfo(rec));
+    return rec;
+  }
+  function lockRelease(rec) {                 // the hold is over: it may go
+    writeQueue(readQueue().map(function (r) { if (r.localId === rec.localId) delete r.holdUntil; return r; }));
+  }
+  function lockLeave() {
+    if (lockLeftAt != null || !lockArmed()) return;
+    lockLeftAt = now();
+    lockPend = lockMake('left', true);
+    clearTimeout(lockTimer);
+    // Timers keep running when the page is only out of focus (split view, another window): lock then.
+    // A hidden iPad page is frozen instead — lockBack() decides when it comes back.
+    lockTimer = setTimeout(function () { if (lockPend && (document.hidden || !document.hasFocus())) lockFinal(); }, LOCK_GRACE_MS + 50);
+  }
+  function lockBack() {
+    if (lockLeftAt == null || document.hidden) return;
+    if (now() - lockLeftAt >= LOCK_GRACE_MS) { lockFinal(); return; }
+    // Back in time: as if nothing happened.
+    clearTimeout(lockTimer);
+    var id = lockPend && lockPend.localId;
+    writeQueue(readQueue().filter(function (r) { return r.localId !== id; }));
+    clearLockMark(kidUid);
+    lockPend = null; lockLeftAt = null;
+    session.sent = false;
+  }
+  function lockFinal() {
+    clearTimeout(lockTimer);
+    if (!lockPend) return;
+    var rec = lockPend;
+    lockPend = null; lockLeftAt = null;
+    lockRelease(rec);
+    lockShow(lockInfo(rec));
+    flush();
+  }
+  function lockLeaving() {                    // pagehide: closing, reloading, or following a link away
+    if (lockPend) { lockRelease(lockPend); lockShow(lockInfo(lockPend)); lockPend = null; lockLeftAt = null; }
+    else if (lockArmed()) lockShow(lockInfo(lockMake('closed', false)));
+    else return;
+    flush();
+  }
+  if (lockOn) {
+    document.addEventListener('visibilitychange', function () { document.hidden ? lockLeave() : lockBack(); });
+    window.addEventListener('blur', function () { if (!document.hidden) lockLeave(); });
+    window.addEventListener('focus', lockBack);
+    window.addEventListener('pageshow', lockBack);
+    window.addEventListener('pagehide', lockLeaving);
+    // The page's own pop-ups (and its Print button's print sheet) take focus for a moment: not leaving.
+    ['alert', 'confirm', 'prompt', 'print'].forEach(function (n) {
+      var orig = window[n];
+      if (typeof orig !== 'function') return;
+      window[n] = function () {
+        lockAsking++;
+        try { return orig.apply(window, arguments); } finally { lockAsking--; lockQuiet = now() + 1000; }
+      };
+    });
+    // Neither is the microphone permission prompt (read-aloud pages).
+    try {
+      var md = navigator.mediaDevices;
+      if (md && typeof md.getUserMedia === 'function') {
+        var gum = md.getUserMedia.bind(md);
+        md.getUserMedia = function () {
+          lockAsking++;
+          var done = function () { lockAsking--; lockQuiet = now() + 1500; };
+          return gum.apply(null, arguments).then(function (s) { done(); return s; }, function (e) { done(); throw e; });
+        };
+      }
+    } catch (e) {}
+    // Locked: nothing on the page answers any more.
+    ['keydown', 'keypress', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend', 'input', 'submit']
+      .forEach(function (ev) {
+        window.addEventListener(ev, function (e) {
+          if (!lockShown || (lockEl && lockEl.contains(e.target))) return;
+          e.stopImmediatePropagation();
+          if (e.cancelable) e.preventDefault();
+        }, { capture: true });
+      });
+    // Before sign-in is known: a lock this device remembers for this page shows at once.
+    var early = Object.keys(readLocks()).filter(function (k) { return k.slice(k.indexOf('|') + 1) === itemId; });
+    if (early.length) lockShow(readLocks()[early[0]].info || {}, true);
+  }
+
+  function lockCss() {
+    if (document.getElementById('kid-lock-css')) return;
+    var css = document.createElement('style');
+    css.id = 'kid-lock-css';
+    css.textContent =
+      '#kid-lock,#kid-lock *,#kid-lock-note,#kid-lock-note *{all:unset;box-sizing:border-box}' +
+      '#kid-lock{position:fixed;inset:0;z-index:2147483600;display:flex;align-items:center;justify-content:center;padding:16px;' +
+      'background:rgba(28,26,23,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font:16px/1.5 Georgia,serif;color:#1c1a17}' +
+      '#kid-lock .kl-box{display:block;max-width:440px;width:100%;background:#fffdf7;border:2px solid #c0392b;border-radius:18px;' +
+      'padding:26px 24px 22px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.25)}' +
+      '#kid-lock .kl-ic{display:block;font-size:44px;line-height:1;margin-bottom:8px}' +
+      '#kid-lock .kl-h{display:block;font-size:24px;font-weight:700;color:#c0392b;margin-bottom:8px}' +
+      '#kid-lock .kl-p{display:block;margin:8px 0}' +
+      '#kid-lock .kl-s{display:block;margin:12px 0;padding:8px 12px;border-radius:10px;background:#fbeaea;font:600 15px system-ui,-apple-system,sans-serif}' +
+      '#kid-lock .kl-go{display:inline-block;margin-top:12px;padding:10px 20px;border-radius:999px;background:#1c1a17;color:#fffdf7;' +
+      'font:600 15px system-ui,-apple-system,sans-serif;cursor:pointer}' +
+      '#kid-lock-note{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483500;display:block;' +
+      'width:calc(100vw - 32px);max-width:520px;padding:12px 16px;border-radius:14px;background:#1c1a17;color:#fffdf7;' +
+      'font:15px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer}' +
+      '#kid-lock-note b{font-weight:700}' +
+      '@media print{#kid-lock,#kid-lock-note{display:none}}';
+    (document.head || document.documentElement).appendChild(css);
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function lockShow(info, early) {
+    var put = function () {
+      lockCss();
+      if (lockNote) { lockNote.remove(); lockNote = null; }
+      if (!lockEl) { lockEl = document.createElement('div'); lockEl.id = 'kid-lock'; document.body.appendChild(lockEl); }
+      var p = info && info.practice, sc = '';
+      if (info && info.total) sc = 'Handed in as it was: ' + info.score + ' right out of ' + info.total + ' (' + info.pct + '%).';
+      else if (p && p.items) sc = 'Handed in as it was: ' + p.firstTry + ' right out of ' + p.items + '.';
+      lockEl.innerHTML = '<div class="kl-box" role="alertdialog" aria-labelledby="kl-h">' +
+        '<span class="kl-ic">🔒</span><span class="kl-h" id="kl-h">Locked — you left this page.</span>' +
+        '<span class="kl-p">You left this page before you handed it in, so it is closed now.</span>' +
+        (sc ? '<span class="kl-s">' + esc(sc) + ' Questions you didn’t answer count as wrong.</span>' : '') +
+        '<span class="kl-p">To do it again, ask Dad or Mom to unlock it.</span>' +
+        '<a class="kl-go" href="' + new URL('../homework.html', location.href).href + '">📋 My homework</a></div>';
+    };
+    lockShown = true;
+    lockEarly = !!early;                       // from this device's memory, before sign-in was known
+    session.sent = true;
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+    played.forEach(function (m) { try { m.pause(); } catch (e) {} });
+    if (document.body) put(); else document.addEventListener('DOMContentLoaded', put);
+  }
+  function lockHide() {
+    if (!lockShown) return;
+    lockShown = false; lockEarly = false;
+    if (lockEl) { lockEl.remove(); lockEl = null; }
+    newSession();                              // open again: a fresh try
+  }
+  // Tell the kid once, when the page opens: stay here until you hand it in.
+  function lockTell() {
+    if (lockNote || lockShown || !lockArmed()) return;
+    lockCss();
+    lockNote = document.createElement('div');
+    lockNote.id = 'kid-lock-note';
+    lockNote.innerHTML = '🔒 <b>Stay on this page until you hand it in.</b> If you leave it — another app, another tab, ' +
+      'the home screen — it locks, and you can’t finish it.';
+    document.body.appendChild(lockNote);
+    var gone = function () { if (lockNote) { lockNote.remove(); lockNote = null; } };
+    lockNote.addEventListener('click', gone);
+    setTimeout(gone, 9000);
+  }
+  // Signed in (or out): is this page locked for this kid? This device's own mark shows at once; Firestore
+  // has the last word (a parent may have unlocked it, or it was locked on another device).
+  function lockSignedIn(db) {
+    if (!lockOn) return;
+    var uid = kidUid;
+    if (!uid) { if (lockEarly) lockHide(); return; }
+    if (lockChecked === uid) return;
+    lockChecked = uid;
+    var mark = readLocks()[uid + '|' + itemId];
+    if (mark) lockShow(mark.info || {});
+    else if (lockEarly) lockHide();
+    if (!lockShown) setTimeout(lockTell, 300);
+    db.collection('attempts').where('kidId', '==', uid).where('itemId', '==', itemId).get().then(function (snap) {
+      if (kidUid !== uid) return;
+      var open = null, markDoc = null;
+      snap.docs.forEach(function (d) {
+        var a = d.data();
+        if (!a.locked) return;
+        if (mark && d.id === mark.id) markDoc = a;
+        if (!a.locked.unlockedAt && (!open || (a.locked.at || 0) > (open.locked.at || 0))) open = a;
+      });
+      if (open) {
+        if (!mark) setLockMark(uid, '', lockInfo(open));
+        if (!lockShown) lockShow(lockInfo(open));
+        return;
+      }
+      // No open lock in Firestore. This device's mark goes unless its attempt is still waiting in the queue.
+      if (mark && (markDoc || !mark.id || !readQueue().some(function (r) { return r.localId === mark.id; }))) {
+        clearLockMark(uid);
+        if (lockShown) { lockHide(); lockTell(); }
+      }
+    }).catch(function (e) { console.warn('[quiz-report] lock check failed:', (e && e.code) || e); });
   }
 
   // For checking by hand in the console: QuizReport.adapter, QuizReport.session()
