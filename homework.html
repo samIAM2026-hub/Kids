@@ -849,8 +849,10 @@ const mins = s => s>=3600 ? `${Math.floor(s/3600)} h ${Math.round(s%3600/60)} mi
 const summaryOf = d => { const x = DAYS.find(y=>y.date===d); return x && x.summary; };
 // On top of Today: today's report, or a note not read yet → the READ FIRST tab.
 function reportCard(){
-  const s = summaryOf(iso(today)), r = firstNote();
-  if(!s && !(r && !PARENT && firstUnseen())) return '';
+  // Only what's still unread (2026-12-10); a parent sees today's report card as before.
+  const s0 = summaryOf(iso(today)), r0 = firstNote(), un = new Set(PARENT ? [] : unreadKeys());
+  const s = s0 && (PARENT || un.has(repKey(iso(today)))) ? s0 : null, r = r0 && un.has(noteKey(r0)) ? r0 : null;
+  if(!s && !r) return '';
   const h = s ? String(s.headline||'') : '';
   return `<button class="card marked" data-tab="first"><span class="ic">📌</span>
     <div class="body"><div class="t">${s ? `${WHO[s.by]||'Dad'} wrote your report for today!` : `${WHO[r.by]||'Dad'} left you a note!`}</div>
@@ -864,18 +866,43 @@ function reportCard(){
 let PROFILE = {};
 const firstNote = () => { const r = PROFILE && PROFILE.readFirst; return r && (r.note || (r.sections||[]).length) ? r : null; };
 const reportDays = n => [...Array(n).keys()].map(i=>shiftIso(iso(today), -i)).filter(summaryOf);
-// What's on READ FIRST right now, as one string: a new note or a new report changes it ('' = nothing there).
-function firstStamp(){
-  const r = firstNote(), d = reportDays(7)[0];
-  return r || d ? [r ? r.updatedAt||1 : '', d||'', d ? String(summaryOf(d).headline||'').length : ''].join('|') : '';
+// Only what hasn't been read (Sam 2026-12-10: 「过时的消息不放在 READ FIRST 里面，只有没有读过的放」).
+// Read = READ FIRST has shown it once on this device (a parent's look never counts). What was shown on this visit
+// stays up until sign-out or reload (FIRST_SHOWN), so it doesn't vanish while he's reading; next time it's gone.
+// Each piece counts on its own: Dad's note (by updatedAt — a new post is new again) and each day's report.
+const seenKey = () => `kid.firstSeen.v1.${ME.uid}`;   // before 2026-12-10: one stamp for the whole tab
+const readKey = () => `kid.firstRead.v1.${ME.uid}`;
+let FIRST_SHOWN = new Set();
+const noteKey = r => 'note:' + (r.updatedAt||1);
+const repKey = d => 'rep:' + d + ':' + String((summaryOf(d)||{}).headline||'').length;
+function firstReadKeys(){
+  try {
+    const x = JSON.parse(localStorage.getItem(readKey()) || 'null');
+    if(x) return new Set(x.keys||[]);
+    // First time on this device since the change: what the old stamp says was seen counts as read
+    // (the note it names, and every report up to its newest one), so old reports don't all come back at once.
+    const old = String(localStorage.getItem(seenKey()) || '').split('|'), r = firstNote(), keys = [];
+    if(r && old[0] && old[0]===String(r.updatedAt||1)) keys.push(noteKey(r));
+    if(old[1]) reportDays(14).filter(d=>d<=old[1]).forEach(d=>keys.push(repKey(d)));
+    return new Set(keys);
+  } catch(e){ return new Set(); }
 }
-// Seen = this device has shown that stamp on READ FIRST (a parent's look never counts).
-const seenKey = () => `kid.firstSeen.v1.${ME.uid}`;
-function firstUnseen(){ const s = firstStamp(); if(!s) return false; try { return localStorage.getItem(seenKey()) !== s; } catch(e){ return true; } }
-function firstSeen(){ if(PARENT) return; try { localStorage.setItem(seenKey(), firstStamp()); } catch(e){} }
+function unreadKeys(){
+  const done = firstReadKeys(), r = firstNote();
+  return [...(r ? [noteKey(r)] : []), ...reportDays(14).map(repKey)].filter(k=>!done.has(k));
+}
+function firstUnseen(){ return !PARENT && unreadKeys().length > 0; }
+function firstSeen(){
+  if(PARENT) return;
+  const ks = unreadKeys();
+  ks.forEach(k=>FIRST_SHOWN.add(k));
+  try { localStorage.setItem(readKey(), JSON.stringify({ keys: [...new Set([...firstReadKeys(), ...ks])].slice(-80) })); } catch(e){}
+}
 function viewFirst(){
-  const r = firstNote(), ds = reportDays(14);
+  const done = firstReadKeys(), keep = k => PARENT || FIRST_SHOWN.has(k) || !done.has(k);
+  const r0 = firstNote(), r = r0 && keep(noteKey(r0)) ? r0 : null, ds = reportDays(14).filter(d=>keep(repKey(d)));
   let html = `<h2 class="sec">Read first</h2>`;
+  if(PARENT) html += `<p class="lead2">家长模式：这里显示全部。孩子那边读过一次的（READ FIRST 显示过），下次登录就不再出现。</p>`;
   if(r){
     const when = r.updatedAt ? ` · ${esc(new Date(r.updatedAt).toLocaleDateString('en-US', { month:'short', day:'numeric' }))}` : '';
     html += `<div class="note pin"><div class="from">📌 From ${WHO[r.by]||'Dad'}${when}</div>
@@ -889,7 +916,7 @@ function viewFirst(){
     if(ds.length > 1) html += `<details class="rules"><summary>Earlier reports <span class="more">${ds.length-1} ›</span></summary>
       ${ds.slice(1).map(d=>noteHtml(summaryOf(d), d)).join('')}</details>`;
   }
-  if(!r && !ds.length && !MARKED.length) html += `<div class="empty"><span class="e">📌</span>Nothing here yet.<br>Notes and reports from Dad or Mom will show up here.</div>`;
+  if(!r && !ds.length && !MARKED.length) html += `<div class="empty"><span class="e">📌</span>Nothing new to read.<br>New notes and reports from Dad or Mom show up here until you've read them.</div>`;
   return html;
 }
 function noteHtml(s, d){
@@ -1618,7 +1645,7 @@ function skyNow(){
 skyNow(); setInterval(skyNow, 5*60*1000);
 
 function showPick(msg){
-  ME = null; ITEMS = []; ATT = []; DAYS = []; MARKED = []; BANK = null; PICKS = []; viewEl.innerHTML = '';
+  ME = null; ITEMS = []; ATT = []; DAYS = []; MARKED = []; BANK = null; PICKS = []; viewEl.innerHTML = ''; FIRST_SHOWN = new Set();
   PET = undefined; SIB = undefined; GAME = null; petSkipped = false; OPEN.clear(); OPENED = []; OPENED_AT = 0;
   closePop(); toastEl.hidden = true;
   document.body.className = '';
